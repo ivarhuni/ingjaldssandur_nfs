@@ -82,10 +82,16 @@ export class Lens {
   /** The heap, and whether one looks down into it. */
   readonly heap=new T.Vector3(4.6,0,0)
   flat=false
+  /** A broad heap as high as a man: the lens stands higher and with a longer glass, or it sees more of the heap than of the two in it. */
+  broad=false
+  /** Radians to the right on the third throw (Flavour.aside). */
+  aside=0
   /** Metres of cloth over their fists on the way down. */
   over=0
   /** Somebody large stands behind them on the page: metres that the lens goes back for him. */
   back=0
+  /** So much less there is from side to side than on a wide screen, 0 none: for the page it goes back until both of them are in the picture all the same. */
+  tight=0
   /** The page: they stand on the right of the picture, the photograph has the left. */
   page=0
   /** way: which of the ways of the third throw. night: only the sky is lit, or everything below is snow. */
@@ -113,8 +119,8 @@ export class Lens {
       const rise=lead.state==='air'?clamp(lead.t/great.up):1, on=smoothstep(rise,.34,.95), t=lead.state==='hang'?lead.t:0
       const need=Math.max(...play.men.map(m=>m.trick?(room[m.trick.kind]??.3)*smoothstep(m.trick.t,-.1,.25)*(1-smoothstep(m.trick.t/m.trick.secs,.72,1)):0))
       this.far+=(need-this.far)*(1-Math.exp(-dt/(need>this.far?.10:.26)))
-      const {round,high,far}=along(ways[this.way],t,this.night), a=s*lerp(.34,round,on), up=lerp(-.52,high,on), d=lerp(3.2,far,on)+this.far+this.wide*.8
-      return {eye:[Math.sin(a)*Math.cos(up)*d,Math.sin(up)*d-.03,-Math.cos(a)*Math.cos(up)*d],aim:[0,lerp(-.1,-.13-.05*this.far-.42*Math.max(0,high),on),0],fov:lerp(62,66,on),follow:1,lag:.18}
+      const {round,high,far}=along(ways[this.way],t,this.night), side=this.aside*on*(1-smoothstep(t,3,4.6)), a=s*lerp(.34,round,on)-side, up=lerp(-.52,high,on), d=lerp(3.2,far,on)+this.far+this.wide*.8
+      return {eye:[Math.sin(a)*Math.cos(up)*d,Math.sin(up)*d-.03,-Math.cos(a)*Math.cos(up)*d],aim:[-Math.cos(a)*side*d*.75,lerp(-.1,-.13-.05*this.far-.42*Math.max(0,high),on)-side*d*.25,-Math.sin(a)*side*d*.75],fov:lerp(62,66,on),follow:1,lag:.18}
     }
     if(play.phase==='fall') {
       const t=fallen(play.men), dive=smoothstep(t,2.80,3.40), open=over?smoothstep(t,.30,.80):0, tall=.95+over
@@ -132,15 +138,17 @@ export class Lens {
     }
     if(play.phase==='up'||play.phase==='page') {
       // Whoever stands on a flat one is seen whole, so it comes nearer to his face.
-      return {...this.rest(h,this.page,play.phase==='up'?play.at:9),lag:play.phase==='up'&&play.at<.5?.8:.5}
+      return {...this.rest(h,this.page,play.phase==='up'?play.at:9),lag:play.phase==='up'&&play.at<.5?(this.broad?.5:.8):this.broad?.35:.5}
     }
     return this.stand(h) as Wish
   }
   /** Before the two in their heap. p: 1 the photograph hangs there as well. at: seconds since they rose. */
   rest(h:number,p:number,at:number):Omit<Wish,'lag'> {
     const {heap}=this, near=this.flat?-1.15:0, back=this.back*smoothstep(at,.6,2.6)
+    if(this.broad)return {eye:[heap.x+h*lerp(.6,.3,p),2.62,-lerp(4.3,4.7,p)-back],aim:[heap.x+lerp(-.05*h,.92,p),lerp(1.62,1.50,p),0],fov:34,follow:0}
     // From the free side of the heap, so far round that they and whoever was caught instead are in one picture and nobody's back is before either.
-    return {eye:[heap.x+h*lerp(this.flat?1.6:2.0,.35,p),1.70+near*.16,-lerp(4.2,4.9,p)-near-back],aim:[heap.x+lerp(-.95*h,1.25+.35*back,p),lerp(1.10,1.02,p)+.40*back,0],fov:lerp(50,46,p),follow:0}
+    const far=1+this.tight*p, x=heap.x+lerp(-.95*h,1.25-this.tight+.35*back,p)
+    return {eye:[x+(heap.x+h*lerp(this.flat?1.6:2.0,.35,p)-x)*far,1.70+near*.16,(-lerp(4.2,4.9,p)-near-back)*far],aim:[x,lerp(1.10,1.02,p)+.40*back,0],fov:lerp(50,46,p),follow:0}
   }
   /** The place before the heap: the blanket that comes too late is in the picture as well. */
   private stand(h:number) {

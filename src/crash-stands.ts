@@ -1,5 +1,8 @@
 import * as T from 'three'
 import type { ActName, Stand } from './crash-acts'
+import { parapet } from './bridge-parapet'
+import { bridge, deckHalfLength } from './descent'
+import { road624 } from './road-624'
 import { solid, type Solid, type Solids } from './crash-shapes'
 import type { Stuff } from './crash-sound'
 import { farmSheet, type Level } from './farm-models'
@@ -226,6 +229,19 @@ export function plainHouses(all: Told2, solids: Solids, track: { lat: number, lo
     all.of.push(b)
     all.buildings.push(b)
   }
+}
+
+/** The two parapets of the bridge over Áin. They reach down to the river, so that nobody comes up under them from the side. */
+export function bridgeWalls(all: Told2, solids: Solids) {
+  const { position: p, right: r } = road624.at(bridge), yaw = Math.atan2(-r.z, r.x), id = all.of.length
+  const b: Building = { id: 'bridge', x: p.x, y: p.y, z: p.z, yaw, top: parapet.high, solids: [], hits: 0, busy: false }
+  for (const side of [-1, 1]) {
+    const x = side * (parapet.inner + parapet.thick / 2)
+    b.solids.push(solids.add(solid(id, p.x + r.x * x, p.z + r.z * x, yaw, parapet.thick / 2, deckHalfLength, p.y - 9, p.y + parapet.high)))
+  }
+  all.of.push(b)
+  all.buildings.push(b)
+  return b
 }
 
 const plans = new Map<string, [x: number, z: number, hx: number, hz: number][]>()

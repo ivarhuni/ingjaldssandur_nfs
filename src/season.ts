@@ -256,7 +256,14 @@ function seasonalFragment(source: string, kind: string, pressed: boolean) {
         outgoingLight *= vec3(1.81,2.24,2.74);
       `)
     case 'brekka':
-      return before('float alpha=.87*worn;', 'col *= vec3(1.18,1.39,1.59) * (1.21 - .29*worn);')
+      return before('float alpha=.87*worn;', /* glsl */`
+        #ifdef YARD_DETAIL
+          col *= vec3(1.18,1.39,1.59) * (1.21 - .29*worn);
+        #else
+          // Below High the yard is painted alone, without its tracks: snow trodden hard, a tone under the field, and gravel only where it is worn the most.
+          col = mix(stone * vec3(1.26,1.49,1.86) * (.97 + .10*(stonework.g-.44) + .12*(grass.g-.43)) * (1. - .17*glow),
+            col * vec3(1.18,1.39,1.59) * (1.21 - .29*worn),.38 * smoothstep(.78,1.,worn + .5*rough));
+        #endif`)
     case 'saebol':
       return before('float pool = wet*', 'gravel *= mix(vec3(1.51,1.74,1.98),vec3(1.06),rut);')
     case 'drive':

@@ -6,6 +6,7 @@ import { chromium } from 'playwright-core'
 import { testBrowser } from './test-browser.mjs'
 import { homeShown, watchHome } from './home-first.mjs'
 import { createServer } from 'vite'
+import { menuRows } from './menu-rows.mjs'
 
 const out = '.studio/valley/joycon'
 await mkdir(out,{recursive:true})
@@ -29,7 +30,12 @@ try {
     Object.defineProperty(navigator,'getGamepads',{value:() => [window.leftPad,window.rightPad].filter(p => p.connected)})
   })
   const screen = name => page.waitForSelector('body[data-screen="'+name+'"]')
-  const io = key => page.locator('[data-io="'+key+'"]')
+  const menu = menuRows(page), focus = menu.focused, io = key => menu.action('io-'+key)
+  /** How far down a pedal is on the picture beside the keys. */
+  const pedal = (name, down) => page.waitForFunction(([n, down]) => {
+    const el = document.querySelector('#shore .sl-page:not([inert]) .sl-pedals i:nth-child(' + n + ') b')
+    return el && Math.abs(new DOMMatrix(getComputedStyle(el).transform).d - (down ? 1 : .08)) < .02
+  }, [['clutch','brake','throttle'].indexOf(name) + 1, down])
   const next = () => page.evaluate(() => new Promise(requestAnimationFrame))
   const send = async (side, button, value = 1) => {
     await page.evaluate(async ([side,index,value]) => {
@@ -44,7 +50,6 @@ try {
   await watchHome(page)
   await page.goto(server.resolvedUrls.local[0])
   await screen('home')
-  const focus = () => page.evaluate(() => document.activeElement.dataset.act)
   assert.equal(await focus(),(await homeShown(page)).firstCard)
   await tap('left',2) // Up wraps through the language and the driver shortcut in the footer.
   assert.equal(await focus(),'language')
@@ -54,19 +59,23 @@ try {
   assert.equal(await focus(),'settings')
   await tap('right',0) // A, right face of the upright grip
   await screen('settings')
+  await menu.focus('master')
+  for (let n = 0; n < 9 && await focus() !== 'controls'; n++) await tap('left',1)
+  assert.equal(await focus(),'controls')
   await tap('right',0)
   await screen('controls')
-  await page.locator('[data-devices]').getByText('Joy-Con Grip').waitFor()
-  const binding = key => io(key).locator('b').innerText()
+  await menu.on('controls')
+  await page.locator('#shore .sl-page:not([inert]) .sl-over').getByText('Joy-Con Grip').waitFor()
+  const binding = key => menu.value('io-'+key)
   assert.equal(await binding('throttle'),'A / Y')
   assert.equal(await binding('confirm'),'A')
   assert.equal(await binding('back'),'B')
   for (const [side,previous,confirm,accelerator,brake] of [
     ['left','right',0,'Right','Bottom'], ['right','left',1,'X','A'],
   ]) {
-    await io('joycon').focus()
+    await menu.take('io-joycon')
     await tap(previous,confirm)
-    assert.match(await io('joycon').textContent(),side==='left'?/Left/:/Right/)
+    assert.equal(await binding('joycon'),side==='left'?'Left':'Right')
     assert.equal(await binding('confirm'),accelerator)
     assert.equal(await binding('back'),brake)
     assert.equal(await binding('throttle'),accelerator)
@@ -75,22 +84,22 @@ try {
     assert.equal(await binding('handbrake'),'SR')
     // The two face buttons open and close the editor while the live
     // gauges show the same inputs as throttle and brake.
-    await io('throttle').focus()
+    await menu.take('io-throttle')
     await send(side,1)
     await io('bind').waitFor()
     await next()
-    assert.equal(await page.locator('[data-value=throttle]').innerText(),'100%')
+    await pedal('throttle',true)
     await send(side,1,0)
     await send(side,0)
     await io('throttle').waitFor()
     await next()
-    assert.equal(await page.locator('[data-value=brake]').innerText(),'100%')
+    await pedal('brake',true)
     await send(side,0,0)
     if (side==='left') await shot('left')
   }
-  await io('joycon').focus()
+  await menu.take('io-joycon')
   await tap('right',1)
-  assert.match(await io('joycon').textContent(),/Auto/)
+  assert.equal(await binding('joycon'),'Auto')
   await shot('grip')
   await page.evaluate(() => { window.leftPad.connected = false })
   await next()

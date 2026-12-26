@@ -88,12 +88,13 @@ export class HutMission implements MissionField {
     y.read(input,dt);y.fx.begin(dt)
     if(this.phase==='outro') {
       if(this.stays?.next().done)this.stays=undefined
-      if(!y.kit.winning&&this.evening.update(dt))this.win()
+      if(!y.kit.winning&&this.evening.update(dt,real))this.win()
     } else if(steps[this.now].update(dt)) {
       const next=this.now+1
       if(next===1)y.kit.cut('travel',()=>{y.cut();this.begin(1,false)},{seconds:3.4})
       else if(next<steps.length)this.begin(next,false)
-      else {this.phase='outro';y.rest();this.stays=fetchHut(this.kept.colour)}
+      // The flag is at the top: that is the hut done. Langamma has seen it from the yard.
+      else {this.phase='outro';y.kit.won();y.kit.say('kofi-3');this.kept.part=0;this.kept.done=true;keepHut(this.kept);y.rest();this.stays=fetchHut(this.kept.colour)}
     }
     if(this.now>2)this.haul.park(dt)
     if(this.now>3)this.flag.tick(dt)
@@ -101,8 +102,7 @@ export class HutMission implements MissionField {
     y.draw(dt);if(this.phase==='drive')y.kit.steps(this.now,this.parts,{title:tr('The tower hut','Kofinn á turninum')})
   }
   private win() {
-    const {kept,y}=this
-    kept.part=0;kept.done=true;keepHut(kept)
+    const {y}=this
     y.kit.win({summary:tr('The hut on the tower is ready.','Kofinn á turninum er tilbúinn.'),at:{x:85.9,z:26.4,yaw:2.65},who:['arelia'],dissolve:true})
     this.evening.leave()
     if(!y.kit.party)this.phase='done'

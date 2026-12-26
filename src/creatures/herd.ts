@@ -2,6 +2,7 @@ import * as T from 'three'
 import { eyeshine, spots } from './afar'
 import { extras, hideMaterials, rowWidth } from './hide'
 import { packOf, type Pack } from './pack'
+import { send } from '../planting'
 import type { Beast, Ground } from './rig'
 import { footprint } from '../snow-press'
 
@@ -108,7 +109,7 @@ export class Herd<B extends Body = Beast> {
 
   /** Moves every body on. eyes: where the lenses stand. Those that are far or seen by nobody move in fewer, longer steps. */
   update(dt: number, eyes: readonly T.Vector3[], ground: Ground, all = false) {
-    const { beasts, table, width, lists, reaches, scale } = this
+    const { beasts, lists, reaches, scale } = this
     this.time.value = (this.time.value + dt) % 3600
     for (const list of lists) list.length = 0
     let cast = 0, dark = 0, wrote = false
@@ -120,10 +121,11 @@ export class Herd<B extends Body = Beast> {
       this.far2[i] = d
       this.late[i] += dt
       const level = all ? 0 : metres < reaches.near ? 0 : metres < reaches.middle ? 1 : metres < reaches.far ? 2 : 3
-      const every = level === 0 ? 0 : level === 1 ? 0 : level === 2 ? (metres > 170 ? .09 : .045) : 1
-      if (a.fresh || this.late[i] >= every) {
-        this.write(i, a, this.late[i], ground)
-        this.late[i] = 0
+      const every = level < 2 ? 0 : level === 2 ? (metres > 170 ? .09 : .045) : 1, { fresh } = a
+      if (fresh || !every || this.late[i] >= every) {
+        this.write(i, a, Math.max(0, this.late[i]), ground)
+        // They all start with the same picture. From then on each of the far ones has its own turn, or a whole valley would move in one frame of three.
+        this.late[i] = fresh ? -every * (i * .618 % 1) : 0
         wrote = true
         // Sheep tread a path through the snow.
         if (this.hooves && !a.air) footprint(a, a.x, a.height, a.z, a.yaw, 'hoof')
@@ -156,17 +158,16 @@ export class Herd<B extends Body = Beast> {
     this.root.visible = seen
     this.spots.count = dark
     this.spots.visible = dark > 0
-    this.spots.instanceMatrix.needsUpdate = true
+    if (dark) send(this.spots.instanceMatrix, 0, 16 * dark)
     for (let level = 0; level < 3; level++) {
       const { mesh, rows } = this.meshes[level], list = lists[level]
       if (level !== 1) for (let k = 0; k < list.length; k++) rows.array[k] = list[k]
-      rows.needsUpdate = true
+      const many = level === 1 ? cast : list.length
+      if (many) send(rows, 0, many)
       mesh.geometry.instanceCount = list.length
       mesh.visible = level === 1 ? cast > 0 : list.length > 0
     }
-    const image = this.texture.image as { data: Float32Array; width: number; height: number }
-    image.data = table.subarray(0, width * 4 * this.room) as Float32Array
-    this.texture.needsUpdate = true
+    if (wrote) this.texture.needsUpdate = true
   }
 
   private write(i: number, a: B, dt: number, ground: Ground) {
@@ -197,7 +198,9 @@ export class Herd<B extends Body = Beast> {
   dispose() {
     for (const { mesh } of this.meshes) { mesh.geometry.dispose(); mesh.material.dispose() }
     this.spots.geometry.dispose()
-    ;(this.spots.material as T.Material).dispose()
+    const spot = this.spots.material as T.MeshBasicMaterial
+    spot.map?.dispose()
+    spot.dispose()
     this.spots.dispose()
     this.eyes?.geometry.dispose()
     ;(this.eyes?.material as T.Material | undefined)?.dispose()

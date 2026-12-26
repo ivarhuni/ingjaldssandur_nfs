@@ -119,7 +119,8 @@ export class CarCasters {
       for (const part of parts) {
         const { mesh, material, batch, slot } = part
         if (mesh === retired) continue
-        if (mesh.geometry !== part.geometry || mesh.geometry.attributes.position !== part.position || part.position.version !== part.revision ||
+        // Beside the lens a rival has rounder wheels on the same corners (GridDetail.fade). His shadow stays.
+        if ((mesh.geometry !== part.geometry && mesh.geometry !== mesh.userData.beside) || mesh.geometry.attributes.position !== part.position || part.position.version !== part.revision ||
             mesh.material !== material || material.version !== part.version || mesh.layers.mask !== 1 || mesh.customDepthMaterial !== part.depth ||
             !plainDepth(mesh)) {
           // A new shape, layer or material may need a different depth draw.

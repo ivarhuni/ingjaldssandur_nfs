@@ -11,6 +11,7 @@ import { showHomes } from '../lit-homes'
 import { allNeon,neon as book,type NeonPlace } from '../neon-save'
 import { dippedBeams } from '../roam-lights'
 import { brekkaYardLight } from '../brekka-yard'
+import { wallsLight } from '../farm-surface'
 import { winterFlashback } from '../season'
 import { gradeUniforms, setGrade } from '../grade'
 import { makeSky,skyDirection } from '../sky'
@@ -241,7 +242,7 @@ export const myrkridSet:SetBuilder=(ctx,scene)=>{
   root.add(crossing.mesh,cold,dawn,sun)
   const beam=dippedBeams(ctx,driver)
   const world=ctx.root.parent as T.Scene|null
-  const setYardLight=brekkaYardLight(world)
+  const setYardLight=brekkaYardLight(world), setWalls=wallsLight(world)
   const snow=world&&winterFlashback(world,'aurora')
   const grade=gradeUniforms.gradeMap.value, amount=gradeUniforms.gradeMix.value
   let spring:boolean|undefined
@@ -256,6 +257,7 @@ export const myrkridSet:SetBuilder=(ctx,scene)=>{
     if(spring!==morning){
       snow?.(!morning)
       setYardLight(morning?'day':'aurora')
+      setWalls(morning?'day':'aurora')
       setGrade(morning?'day':'aurora',!morning)
       spring=morning
     }
@@ -313,6 +315,7 @@ export const myrkridSet:SetBuilder=(ctx,scene)=>{
   return {root,driver,ground,pose:point,rides:id=>id==='car',dispose(){
       snow?.(false)
       setYardLight('aurora')
+      setWalls('aurora')
       if(spring!==undefined){
         if(day)day.root.visible=false
         if(aurora)aurora.visible=!!visible

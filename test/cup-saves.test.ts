@@ -3,7 +3,7 @@ import test from 'node:test'
 import { cars } from '../src/cars'
 import { Cup, cupKey, defaultCup, splitCupKey } from '../src/cup'
 import { cupRoutes } from '../src/cup-routes'
-import { readCupSave, writeCupSave } from '../src/cup-saves'
+import { cupSaves, laterCupSuffix, readCupSave, replacedCup, writeCupSave } from '../src/cup-saves'
 import type { Track } from '../src/types'
 
 function storage() {
@@ -177,4 +177,54 @@ test('an older split Cup can store a replacement second driver without changing 
   assert.deepEqual(next.rivals, original.rivals)
   assert.equal(next.round, 3)
   assert.throws(() => new Cup(cars[0]).setSecondDriver('aron'), RangeError)
+})
+
+test('each of the eight says its own save for one and for two, with its own rivals and drivers', () => {
+  const store = storage()
+  start(store, first)
+  start(store, second, true)
+  const list = (split: boolean) => cupSaves(store, split, 'rookie').filter(c => c.saved).map(c => [c.id, c.saved!.round, c.saved!.level])
+  assert.equal(cupSaves(store, false, 'rookie').length, 8)
+  assert.deepEqual(list(false), [[cupRoutes[0].id, 2, 'club']])
+  assert.deepEqual(list(true), [[cupRoutes[1].id, 2, 'club']])
+})
+
+test('what a new cup would replace is exactly what is gone after its first round', () => {
+  const routes = [first, second, custom, otherCustom]
+  // Every order in which two cups can have been left, and one that waits beside a newer build's save.
+  const pasts = [[], ...routes.map(r => [r]), ...routes.flatMap(a => routes.map(b => [a, b]))]
+  for (const split of [false, true]) for (const past of pasts) for (const waits of [undefined, ...routes]) for (const next of routes) {
+    const store = storage(), key = split ? splitCupKey : cupKey
+    if (waits) {
+      const cup = start(storage(), waits, split)
+      store.entries.set(key + laterCupSuffix, cup.serialize()!)
+    }
+    for (const route of past) start(store, route, split)
+    const other = start(store, first, !split).serialize()
+    const kept = () => [...store.entries].filter(([name]) => name.startsWith(key)).map(([, raw]) => JSON.stringify(JSON.parse(raw).route))
+    const seen = readCupSave(store, split, 'club', next), lost = replacedCup(store, split, 'club', next)
+    if (lost) assert.equal(lost.serialize(), seen?.serialize())
+    const cup = start(store, next, split)
+    writeCupSave(store, cup, null)
+    const names = JSON.stringify({ past: past.map(r => r.map(t => t.id)), waits: waits?.map(t => t.id), next: next.map(t => t.id) })
+    if (lost) assert.ok(!kept().includes(JSON.stringify(lost.route.map(t => t.id))), 'said to be lost and is there: ' + names)
+    else if (seen) assert.ok(kept().includes(JSON.stringify(seen.route.map(t => t.id))), 'lost without a word: ' + names)
+    assert.equal(readCupSave(store, !split, 'club', first)?.serialize(), other)
+  }
+})
+
+test('a cup remembers who sat in the first seat, and a name nobody knows costs nothing', () => {
+  const store = storage(), cup = new Cup(cars[0], first, 'club', false, cars[1], 'joi', 'aron')
+  writeCupSave(store, cup, finish(cup))
+  const back = readCupSave(store, true, 'rookie', first)!
+  assert.deepEqual([back.firstDriver, back.secondDriver, back.player.id, back.secondCar?.id], ['aron', 'joi', cars[0].id, cars[1].id])
+  back.setFirstDriver('eyrun')
+  writeCupSave(store, back, back.checkpoint()!)
+  assert.equal(readCupSave(store, true, 'rookie', first)?.firstDriver, 'eyrun')
+  for (const driver of ['langamma', 7, null, undefined]) {
+    const raw = JSON.stringify({ ...JSON.parse(cup.serialize()!), driver })
+    const old = Cup.restore(raw, 'rookie', true)
+    assert.equal(old?.round, 2)
+    assert.equal(old?.firstDriver, undefined)
+  }
 })

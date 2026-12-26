@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { fieldTexture, type FieldFrame } from '../airfield-fields'
 import { airstrip } from '../airstrip'
 import { hayTexture } from '../hayfields'
-import { groundGLSL, groundUniforms, hasMaterial } from '../material-library'
+import { groundGLSL, groundUniforms } from '../material-library'
 import type { SkyLight } from '../sky'
 import { surfaceTexture } from '../surface-noise'
 import { stormFog } from '../terrain-material'
@@ -13,10 +13,8 @@ import { landBed, landLook } from './land-glsl'
 import { landRoads } from './land-roads'
 import { evenLightGLSL, groundMeans } from './means'
 import { slowNoise, swellMap } from './noise'
-import { carved, carvedGLSL, carvedMap, coverMap, openGLSL, openMap } from './valley-relief'
-
-/** Whether the pictures the new ground needs are here. */
-export const landReady = () => carved() && (['turf', 'heath', 'stubble', 'moss', 'scree', 'cliff', 'shingle', 'sand', 'snow', 'gravel-loose', 'gravel-hard'] as const).every(hasMaterial)
+import { carvedGLSL, carvedMap, coverMap, openGLSL, openMap } from './valley-relief'
+export { landReady } from './valley-relief'
 
 // The ground and the two maps the grass grows from (meadow-plan.ts) read the same two pictures, each in a
 // program of its own, and so does every valley after this one. Their pixels never change: one of each, for good.
@@ -30,7 +28,7 @@ export function landMaterial(sun: THREE.Vector3, origin: THREE.Vector2, time: TH
   const material = new THREE.MeshStandardMaterial({roughness: 1, metalness: 0})
   material.name = 'Valley ground'
   const pass = !!runway.continuation, rain = light === 'rain'
-  material.customProgramCacheKey = () => 'valley-ground-9-' + light + (pass ? '-pass' : '')
+  material.customProgramCacheKey = () => 'valley-ground-10-' + light + (pass ? '-pass' : '')
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, groundUniforms, {
       slowNoise: {value: slowNoise()}, swell: {value: swellMap()}, hay: {value: hayPicture()},

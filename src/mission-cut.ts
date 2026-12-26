@@ -364,6 +364,8 @@ export class MissionCut {
     if(!this.started) {this.started=true;copy(asked,this.seen)}
     return copy(this.seen,this.out)
   }
+  /** Play begins anew somewhere: the next picture stands there at once, and nothing is laid over the jump. */
+  here() {this.travel=undefined;this.started=false;this.rush.set(0,0,0)}
   /** Whether a view stands somewhere the lens cannot have come to in one frame. */
   private jumps(view:View,dt:number) {
     const {seen,rush}=this, step=Math.max(dt,1/240)

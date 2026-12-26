@@ -1,8 +1,7 @@
 import * as T from 'three'
 import { drain, type Steps } from '../steps'
-import type { terrainFor } from '../terrain-height'
+import { film, type Banks as Land } from './level'
 
-type Land = ReturnType<typeof terrainFor>
 /** A stone that stands in a stream: how far across, how far up the stream, half its width, how far it stands out. */
 export type Boulder = { stream: number, across: number, along: number, radius: number, rise: number, x: number, y: number, z: number, turn: number }
 
@@ -20,35 +19,13 @@ function sway(at: number, seed: number) {
 // The surveyed line of a stream, walked in even steps, with what a river does
 // between two bends: it lies still in a pool, runs over a sill of stones, falls
 // white into the next pool, lays gravel on the inside of each bend and digs
-// along the outside. Only the look: height() of the land knows nothing of it.
+// along the outside. How high it stands is asked of level.ts, as everybody does; the rest is only the look.
 function* build(land: Land) {
   const places: number[] = [], flows: number[] = [], lies: number[] = [], banks: number[] = [], indices: number[] = []
   const boulders: Boulder[] = [], berthed = new Float32Array(berths * land.streams.length * 4), falls: { x: number, y: number, z: number, drop: number, white: number }[] = []
-  for (const [stream, { points, width, brook }] of land.streams.entries()) {
+  for (const [stream, { line }] of land.streams.entries()) {
     yield
-    const main = width > 5, last = points.length - 1, far = new Float64Array(points.length)
-    for (let i = 1; i <= last; i++) far[i] = far[i - 1] + Math.hypot(points[i].x - points[i - 1].x, points[i].z - points[i - 1].z)
-    const length = far[last]
-    let cell = 0
-    const here = (s: number) => {
-      s = clamp(s, 0, length)
-      while (cell > 0 && far[cell] > s) cell--
-      while (cell < last - 1 && far[cell + 1] < s) cell++
-      const a = points[Math.max(0, cell - 1)], b = points[cell], c = points[cell + 1], d = points[Math.min(last, cell + 2)]
-      const u = clamp((s - far[cell]) / Math.max(.01, far[cell + 1] - far[cell]), 0, 1), v = u * u, w = v * u
-      const at = (k: 'x' | 'z') => .5 * (2 * b[k] + (c[k] - a[k]) * u + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * v + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * w)
-      return { x: at('x'), y: lerp(b.y, c.y, u), z: at('z') }
-    }
-    const grade = (s: number) => Math.max(0, (here(s + 14).y - here(s - 14).y) / Math.max(1, Math.min(length, s + 14) - Math.max(0, s - 14)))
-    // Sills, the further apart the flatter the valley is.
-    // slant: the stones lie across the stream at an angle, hardly ever square to it.
-    const sills: { s: number, drop: number, reach: number, slant: number, seed: number }[] = []
-    for (let s = 60 + 20 * hash(stream, 3); s < length - 4;) {
-      const g = grade(s), gap = clamp((main ? .62 : .42) / Math.max(.004, g), main ? 24 : 5, 110) * (.55 + .95 * hash(s, stream))
-      const seed = hash(s, stream + 3)
-      if (g > .0045 && (!main || seed > .22)) sills.push({ s, drop: Math.min(main ? .58 : .9, g * gap * .8) * (main ? .35 + .85 * seed : 1), reach: gap, slant: (hash(s, stream + 9) - .5) * (main ? 5.2 : 1.6), seed: s })
-      s += gap
-    }
+    const { main, sills, length } = line, here = (s: number) => line.here(s), grade = (s: number) => line.grade(s)
     // Even steps, and closer ones where the water falls.
     const stops: number[] = []
     const stride = main ? 2.4 : 3.4
@@ -72,7 +49,7 @@ function* build(land: Land) {
     }
     for (const [i, s] of stops.entries()) {
       if (!(i % 40)) yield
-      const p = here(s), a = here(s - 3), b = here(s + 3), span = Math.hypot(b.x - a.x, b.z - a.z) || 1
+      const p = here(s), a = here(s - 3), b = here(s + 3), span = Math.hypot(b.x - a.x, b.z - a.z) || 1, { width } = p
       const tx = (b.x - a.x) / span, tz = (b.z - a.z) / span, nx = -tz, nz = tx
       const u = here(s - 9), v = here(s + 9)
       const bend = ((p.x - u.x) * (v.z - p.z) - (p.z - u.z) * (v.x - p.x)) / Math.max(1, Math.hypot(p.x - u.x, p.z - u.z) * Math.hypot(v.x - p.x, v.z - p.z)) / 9
@@ -80,19 +57,11 @@ function* build(land: Land) {
       while (next < sills.length && sills[next].s < s - .001) next++
       // The surface: flat behind a sill, steep over it.
       const down = sills[next - 1], up = sills[next]
-      let lift = 0, step = 0
-      for (const sill of [down, up]) if (sill) {
-        const d = s - sill.s, over = smoothstep(d, -.7, .7)
-        lift += sill.drop * (over - .5) * Math.exp(-Math.abs(d) / Math.max(3, .32 * sill.reach))
-        step = Math.max(step, sill.drop * Math.max(0, 1 - Math.abs(d) / .8))
-      }
-      const mouth = smoothstep(s, 90, 160)
-      lift *= mouth
-      const level = p.y + .04 + lift, source = smoothstep(length - s, 0, 26)
+      let step = 0
+      for (const sill of [down, up]) if (sill) step = Math.max(step, sill.drop * Math.max(0, 1 - Math.abs(s - sill.s) / .8))
+      const mouth = smoothstep(s, 90, 160), calm = line.loose(s), level = p.y + film + line.lift(s, next)
       const across = (d: number) => land.height(p.x + nx * d, p.z + nz * d)
-      const narrow = smoothstep(Math.min(across(-width * .72), across(width * .72)) - level, -.25, 1.9)
-      const gully = brook ? smoothstep(p.y, 18, 55) : 0
-      const reach = (width * 1.23 + .55) * (1 - .33 * narrow) * (.24 + .76 * source) * (1 - .45 * gully)
+      const reach = line.reach(s)
       const turn = Math.abs(bend) > .001 ? .92 / Math.abs(bend) : Infinity
       const left = bend < 0 ? Math.min(reach, turn) : reach, right = bend > 0 ? Math.min(reach, turn) : reach
       // How deep it is: a hole under each sill, shallow above the next.
@@ -105,6 +74,7 @@ function* build(land: Land) {
       const island = main ? smoothstep(sway(s / 43, stream + 41), .34, .74) * (1 - smoothstep(g, .018, .04)) * mouth : 0
       const drift = .34 * sway(s / 19, stream + 23)
       const speed = (main ? 1.15 : .9) + 5.5 * Math.min(.32, g) + 1.5 * step
+      const banked = [across(-reach - 3) - level, across(reach + 3) - level]
       run += i ? (s - stops[i - 1]) / speed : 0
       for (let k = 0; k < rows; k++) {
         const e = k / (rows - 1) * 2 - 1, side = Math.sign(e) * Math.pow(Math.abs(e), .86), offset = side < 0 ? side * left : side * right
@@ -119,7 +89,7 @@ function* build(land: Land) {
         // Never deeper than the cut it lies in, nor under its banks.
         const real = level - ground
         const depth = main || real < .1 ? Math.min(bed, real) : bed
-        const rise = clamp(-bed, 0, .24) * .8
+        const rise = clamp(-bed, 0, .24) * .8 * calm
         let y = level + (depth < real - .05 ? rise : 0)
         if (!i || i === stops.length - 1 || rim) y = Math.min(y, ground - .12)
         if (p.y === 0) y = level - .44 * smoothstep(land.shoreline(x) - z, -3, 10)
@@ -133,7 +103,7 @@ function* build(land: Land) {
         places.push(x + tx * shift, y, z + tz * shift)
         flows.push(-tx, -tz, speed * (1 - .72 * Math.min(1, w * w)), foam[i])
         lies.push(offset, s, depth, step)
-        banks.push(across(-reach - 3) - level, across(reach + 3) - level, reach, stream)
+        banks.push(banked[0], banked[1], reach, stream)
       }
       if (i) for (let k = 0; k < rows - 1; k++) {
         const n = base + i * rows + k, m = n - rows
@@ -149,8 +119,9 @@ function* build(land: Land) {
       const s = (k + .15 + .7 * hash(k, stream + 11)) * berth, g = grade(s), much = row.has(k) ? .95 : main ? .26 + .3 * smoothstep(g, .006, .03) : .55
       if (hash(k, stream + 13) > much) continue
       const p = here(s), a = here(s - 3), b = here(s + 3), span = Math.hypot(b.x - a.x, b.z - a.z) || 1, nx = -(b.z - a.z) / span, nz = (b.x - a.x) / span
-      const across = (2 * hash(k, stream + 17) - 1) * width * (main ? .92 : .62), x = p.x + nx * across, z = p.z + nz * across
-      if (land.roadEdge(x, z) < 2.5) continue
+      const across = (2 * hash(k, stream + 17) - 1) * p.width * (main ? .92 : .62), x = p.x + nx * across, z = p.z + nz * across
+      // Nor where somebody wades.
+      if (land.roadEdge(x, z) < 2.5 || line.loose(s) < .5) continue
       const radius = (main ? .20 : .16) + (main ? .74 : .36) * hash(k, stream + 19) ** (row.has(k) ? 1.1 : 2.6), rise = radius * (.22 + .42 * hash(k, stream + 29))
       if (land.height(x, z) > p.y - .12) continue
       const n = 4 * (stream * berths + k)

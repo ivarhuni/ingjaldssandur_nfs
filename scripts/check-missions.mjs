@@ -10,6 +10,9 @@
 // quality, twice: alone, from its save, with two players, and both. Asked for all,
 // it opens everything alone and from its save on every quality; the second player
 // and the second round take turns over the three. The last lines say which.
+// Each quality's list falls in stretches to browsers of their own. The last thing
+// of one stretch and the first of the next stand side by side in the list and are
+// not opened one after the other in one page.
 //
 //   node scripts/check-missions.mjs [--portable] [--out DIR] [--dist DIR]
 //     [--quality high,low] [--only plough,race:brekka]
@@ -200,8 +203,23 @@ let count=0, waiting=[]
 const twice=['mission','visit','page','lever','drive']
 const suffix=({saved,two})=>(saved?' · saved':'')+(two?' · 2':'')
 
-async function sweepQuality(quality,nth) {
-  let browser, context, page, tab, list, at={label:quality+' menu'}
+// What nobody has opened yet, by quality, in stretches: one for each browser. A quarter of all loading is the
+// first build of a shader program, and every browser builds its own, on many cores at once. So the same browser
+// opens what lies side by side in the menu, High is shared by three, Medium by two, and nobody changes to another
+// quality for a few openings. Seven browsers were slower than six and the Mac ran short of memory. All that is asked of one thing is asked in one page, or its visits could not be compared.
+const share=quality=>only?1:{high:3,medium:2,low:1}[quality]
+const todo=new Map()
+const next=(quality,nth)=>{
+  const own=todo.get(quality)
+  if(own?.[nth]?.length)return {quality,...own[nth].shift()}
+  const longest=stretches=>stretches.reduce((most,s)=>s.length>most.length?s:most,[])
+  const beside=longest(own??[])
+  if(beside.length>1)return {quality,...beside.pop()}
+  const [other,rest]=[...todo].map(([q,stretches])=>[q,longest(stretches)]).sort((a,b)=>b[1].length-a[1].length)[0]??[]
+  return rest?.length>8?{quality:other,...rest.pop()}:undefined
+}
+async function sweepFrom(first,nth) {
+  let quality=first, browser, context, page, tab, list, at={label:quality+' menu'}
   const fault=text=>{
     const line=at.label+': '+text
     if(!faults.includes(line)) {faults.push(line);console.error('FAULT '+line)}
@@ -248,7 +266,7 @@ async function sweepQuality(quality,nth) {
     const since=Date.now(), before=faults.length
     count++
     try {
-      const {loaded,seen,parts}=await within(60,'opening it',page.evaluate(([o,two,saved])=>sweep.open(o,two,saved),[opening,two,saved]))
+      const {loaded,seen,parts}=await within(120,'opening it',page.evaluate(([o,two,saved])=>sweep.open(o,two,saved),[opening,two,saved]))
       if(picture) {
         const {data}=await within(20,'its picture',tab.send('Page.captureScreenshot',{format:'jpeg',quality:82,clip:{x:0,y:0,width:1280,height:720,scale:.375}}))
         writeFileSync(join(out,name+'.jpg'),Buffer.from(data,'base64'))
@@ -314,10 +332,22 @@ async function sweepQuality(quality,nth) {
     if(!list.some(o=>o.kind==='mission'))fault('no mission in the list')
     const wanted=only?list.filter(o=>only.includes(o.id)):list
     if(only&&wanted.length<only.length)fault('nothing called '+only.filter(id=>!list.some(o=>o.id===id)).join(', '))
-    for(const [i,opening] of wanted.entries())await open(opening,i%qualities.length===nth)
+    if(!todo.has(first)) {
+      const jobs=wanted.map((opening,i)=>({opening,turn:i%qualities.length===qualities.indexOf(first)})), size=Math.ceil(jobs.length/share(first))
+      todo.set(first,Array.from({length:share(first)},(_,i)=>jobs.slice(i*size,(i+1)*size)))
+    }
+    for(let job;job=next(quality,nth);) {
+      if(job.quality!==quality) {
+        await close()
+        quality=job.quality
+        console.log(first+' is done and helps with '+quality)
+        await fresh()
+      }
+      await open(job.opening,job.turn)
+    }
   } catch(e) {
     // Not even a new page came up again.
-    fault(e.message.split('\n')[0]+'. Nothing more was opened on '+quality+'.')
+    fault(e.message.split('\n')[0]+'. This browser opened nothing more.')
   } finally {await close()}
   return list??[]
 }
@@ -339,7 +369,9 @@ async function contact(list) {
 }
 
 try {
-  const lists=await Promise.all(qualities.map((quality,i)=>sweepQuality(quality,i)))
+  const lists=await Promise.all(qualities.flatMap(quality=>Array.from({length:share(quality)},(_,nth)=>sweepFrom(quality,nth))))
+  // Whoever breaks off leaves its list to the others, and they leave the last few. Nothing goes unsaid.
+  for(const [quality,stretches] of todo)for(const {opening} of stretches.flat())faults.push(quality+' '+opening.id+': nobody opened it')
   const ids=(lists.find(l=>l.length)??[]).map(o=>o.id)
   // A folder with a card is a mission: in the menu, or taken out of it by name (src/missions/index.ts).
   for(const {name} of readdirSync(join(root,'src/missions'),{withFileTypes:true}).filter(d=>d.isDirectory()&&existsSync(join(root,'src/missions',d.name,'card.ts')))) {

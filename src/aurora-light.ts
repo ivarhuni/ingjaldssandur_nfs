@@ -29,6 +29,14 @@ const windows = /* glsl */`
 `
 
 const pale = .42, silver = [.62, 1.02, 1.30] as const
+/** Eyes in the dark see little colour: so much of it is only silver to them. */
+function paled(light: Float32Array, much: number) {
+  for (let i = 0; i < 4; i++) {
+    const grey = .2126 * light[i] + .7152 * light[i + 4] + .0722 * light[i + 8]
+    for (let c = 0; c < 3; c++) light[c * 4 + i] += (grey * silver[c] - light[c * 4 + i]) * much
+  }
+  return light
+}
 /** Light on a surface from light that comes in from all sides: for each colour the direction, then what every side gets. */
 export function gatherLight(windowsOf: ArrayLike<number>, out = new Float32Array(12)) {
   out.fill(0)
@@ -43,12 +51,8 @@ export function gatherLight(windowsOf: ArrayLike<number>, out = new Float32Array
       out[c * 4 + 3] += light * .25
     }
   }
-  // Eyes in the dark see little colour: snow under green curtains is white and blue with a green breath.
-  for (let i = 0; i < 4; i++) {
-    const grey = .2126 * out[i] + .7152 * out[i + 4] + .0722 * out[i + 8]
-    for (let c = 0; c < 3; c++) out[c * 4 + i] += (grey * silver[c] - out[c * 4 + i]) * pale
-  }
-  return out
+  // Snow under green curtains is white and blue with a green breath.
+  return paled(out, pale)
 }
 
 /** Nobody asks for more light than this: the land stays a night. */
@@ -93,6 +97,8 @@ export class AuroraLight {
 
 /** The curtains stand in the north, as most nights: for skies that nobody can look at from here (Low and Medium, tests). */
 export const plainLight = new Float32Array([0, .010, -.012, .010, .002, .072, -.085, .070, 0, .034, -.030, .034])
+/** The same over snow, which shows every colour that falls on it: as much light, and of its green a breath. With all of it the fields were teal. */
+export const snowyLight = paled(Float32Array.from(plainLight), .85)
 export function layLight(by: ArrayLike<number>, bright: number, run: number, waves: number) {
   for (let c = 0; c < 3; c++) setLamp(auroraSlot + c, by[c * 4] * bright, by[c * 4 + 1] * bright, by[c * 4 + 2] * bright, by[c * 4 + 3] * bright)
   setLamp(auroraSlot + 3, .0052, -.0031, run % (2 * Math.PI * 100), waves)

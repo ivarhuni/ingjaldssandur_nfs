@@ -8,6 +8,7 @@ export class ValleyJournal {
   last:AtlasId='year'
   /** The card of the shelf that was played last. */
   card?:string
+  private unwritten=false
   constructor(private ids:readonly AtlasId[],private store:()=>StorageSlot=()=>localStorage,
     private readonly onFirst?:(id:Exclude<AtlasId,'year'>)=>void) {
     try {
@@ -28,13 +29,18 @@ export class ValleyJournal {
   finish(id:AtlasId,score=0) {
     if(id==='year')return
     const first=!this.records.has(id),best=this.records.get(id)??0
-    if(!first && best>=score)return
+    if(!first && best>=score) {this.retry();return}
     this.records.set(id,Number.isFinite(score)?Math.max(best,Math.round(score)):best)
     this.save()
     if(first)this.onFirst?.(id)
   }
+  /** What found no room is tried again: the place a trip goes on from has gone since then. The reward was given the first time. */
+  retry() {if(this.unwritten)this.save()}
   private save() {
-    try { write(this.store(),key,JSON.stringify({last:this.last,card:this.card,records:Object.fromEntries(this.records)})) }
-    catch { /* Keep this sitting's journey in memory. */ }
+    this.unwritten=true
+    try {
+      write(this.store(),key,JSON.stringify({last:this.last,card:this.card,records:Object.fromEntries(this.records)}))
+      this.unwritten=false
+    } catch { /* Keep this sitting's journey in memory. */ }
   }
 }

@@ -33,26 +33,22 @@ async function decode(ctx: AudioContext, id: string, signal: AbortSignal) {
 export function storyVoiceId(play: Pick<StoryPlay,'chapter'|'cue'>) {
   const {phase,index}=play.cue
   if (phase === 'done') return
-  const own = phase === 'outro' && play.chapter.outro[index]?.cue
-  if (own) return own
+  if (phase === 'outro') return outroVoiceId(play.chapter,index)
   return `${play.chapter.id}-${phase}-${index + 1}`
 }
 
-// After the introduction, only some captions have a voice. Match the phase
-// as well as the index so a closing line never repeats the welcome.
-const farewells = new Set<AtlasId>(['plane', 'haywing', 'birds', 'heli', 'quad', 'six', 'sled'])
+export const outroVoiceId = ({id,outro}: Pick<StoryPlay['chapter'],'id'|'outro'>, index: number) =>
+  outro[index]?.cue ?? `${id}-outro-${index + 1}`
+
+// After the introduction, only some captions have a voice. The last line of a
+// visit belongs to the kit, which carries it into the celebration (closing.ts).
 export function activityVoiceId(id: AtlasId, phase: string, index: number) {
   if (id === 'heli' && phase === 'drive') return heliVoiceId(index)
   // Gummi speaks through the mission's own kit there.
   if (id === 'bakery') return
   // The three captains of kubb each have their own ending.
-  if (phase === 'outro' && id === 'kubb') return `host-kubb-outro-${index + 1}`
-  if (phase === 'outro' && id === 'quad' && index === 1) return 'host-quad-outro-2'
-  if (phase === 'outro' && index === 0 && farewells.has(id)) return `host-${id}-outro-1`
-  if (id === 'christmas') {
-    if (phase === 'drive' && index > 0) return `host-christmas-drive-${index + 1}`
-    if (phase === 'finale') return `host-christmas-finale-${index + 1}`
-  }
+  if (phase === 'outro' && id === 'kubb' && index < 2) return `host-kubb-outro-${index + 1}`
+  if (id === 'christmas' && phase === 'drive' && index > 0) return `host-christmas-drive-${index + 1}`
 }
 
 type Cue = {

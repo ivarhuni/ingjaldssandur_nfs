@@ -88,7 +88,10 @@ test('W alone mends the road, step by step', { timeout: 1_800_000 }, async () =>
   await rockPhysics()
   remembers(() => {
   const { field, ends } = visit(), dt = 1 / 30, input = { ...none, throttle: 1 }, wall = performance.now()
-  let t = 0, step = 0, began = 0, mark = 0
+  let t = 0, step = 0, began = 0, mark = 0, won = -1
+  // Whoever leaves while the first car drives over it has mended it: the win first, and then the place is cleared.
+  const { house } = field['kit'] as unknown as { house: { won?(): void } }
+  house.won = () => { won = t; assert.ok(readRoadworks().active, 'the place is still there'); assert.equal(ends.length, 0) }
   while (field.phase !== 'done' && t < 600) {
     field.update(dt, input)
     t += dt
@@ -99,7 +102,8 @@ test('W alone mends the road, step by step', { timeout: 1_800_000 }, async () =>
   note('whole ' + Math.round(t) + ' s')
   assert.equal(field.phase, 'done')
   assert.equal(ends.length, 1)
-  assert.ok(t > 225 && t < 300, 'it takes ' + Math.round(t) + ' s')
+  assert.ok(won > 0 && t - won > 8 && t - won < 13, 'written ' + (t - won).toFixed(1) + ' s before the end')
+  assert.ok(t > 180 && t < 240, 'it takes ' + Math.round(t) + ' s')
   assert.deepEqual(readRoadworks(), { completed: true, active: false, step: 0 })
   // Enter during play does nothing, and breaks nothing.
   field.advance()
@@ -114,6 +118,39 @@ for (const [name, throttle, pedals] of [['with no key at all', 0, undefined], ['
     for (; field.phase !== 'done' && t < 700; t += dt) field.update(dt, input)
     assert.equal(field.phase, 'done', 'after ' + Math.round(t) + ' s it is at ' + roadSteps[field.play.step])
     assert.equal(ends.length, 1)
+    field.dispose()
+  })
+})
+test('the child drives the family car over the new road: it goes under a held key, stands without one, and they leap within two seconds of its coming', { timeout: 900_000 }, async () => {
+  await rockPhysics()
+  for (const pair of [false, true]) remembers(() => {
+    // On the road both roll; in the car it is the second one alone who holds a key.
+    let mate = false
+    const { field, ends } = visit(pair ? () => [mate && f.over < 0, mate] as const : undefined), dt = 1 / 30, f = field as unknown as { over: number, u: number, pace: number, come: number, lens: { sight: unknown, there: number }, end: unknown }
+    const run = (secs: number, on: boolean) => { mate = on; for (let t = 0; t < secs && field.phase !== 'done'; t += dt) field.update(dt, { ...none, throttle: on ? 1 : 0 }) }
+    field.skipTo(5)
+    for (let t = 0; f.over < 0 && t < 120; t += dt) run(dt / 2, true)
+    assert.ok(f.over >= 0, 'the road is never rolled')
+    // The key is still down from the rolling: the car stands until the lens has come to it.
+    let blind = 0
+    for (; f.pace < .5 && blind < 9; blind += dt) run(dt / 2, true)
+    assert.ok(f.lens.sight === f.end && f.lens.there > .85, 'it drives off unseen')
+    assert.ok(blind < 4, 'the hands are tied for ' + blind.toFixed(1))
+    // Nobody touches anything: the car waits for a hand.
+    run(5, false)
+    const waits = f.u
+    assert.ok(f.pace < .1 && waits > 60, 'it goes by itself, at ' + waits.toFixed(1))
+    run(2.5, true)
+    assert.ok(f.pace > 5 && f.u < waits - 7, 'the key does not drive it: ' + f.pace.toFixed(1))
+    run(5, false)
+    const rests = f.u
+    assert.ok(f.pace < .1, 'let go, it rolls on')
+    run(1, false)
+    assert.equal(f.u, rests)
+    let came = -1, t = 0
+    for (; field.phase !== 'done' && t < 20; t += dt) { run(dt / 2, true); if (came < 0 && f.come > 0) came = t }
+    assert.equal(ends.length, 1)
+    assert.ok(t < 12 && came > 0 && t - came > .6 && t - came < 1.6, 'it comes at ' + came.toFixed(1) + ' and they leap at ' + t.toFixed(1))
     field.dispose()
   })
 })

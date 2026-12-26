@@ -37,7 +37,7 @@ const mix = (a: number, b: number, u: number) => a + (b - a) * u
 const wrap = (r: number) => Math.atan2(Math.sin(r), Math.cos(r))
 const rolling = 14
 /** Seconds without a key before the car drives by itself, and how fast it then goes. */
-const alone = 19.9, slow = .7
+const alone = 19.9, slow = .42
 
 class Jol implements MissionField {
   phase: MissionField['phase'] = 'drive'
@@ -150,6 +150,15 @@ class Jol implements MissionField {
 
   // ---------- parts, for whoever comes back, and for pictures ----------
   advance() { if (this.phase === 'outro') this.end.press(this.stood) }
+  /** The key he has driven with all evening works in the last picture too, once he has let go of it; and either seat's. */
+  private readonly down = [true, true, true]
+  private again(input: Drive) {
+    // Each pedal by itself: one that is still held from the drive does not silence the other. Only what the kit holds down for nobody is no hand.
+    const { down } = this, seats = this.ctx.pedals?.(), own = !this.kit.alone, now = [seats ? seats[0] : own && input.throttle > .5, !!seats?.[1], own && !!input.item]
+    const fresh = now.some((on, i) => on && !down[i])
+    now.forEach((on, i) => { down[i] = on })
+    if (fresh) this.advance()
+  }
   get reached() { return this.phase !== 'drive' || this.home.part === 'heath' ? 0 : this.home.s < cues.junction ? 2 : 3 }
   skipTo(part: number) {
     const { home, kit } = this
@@ -191,7 +200,7 @@ class Jol implements MissionField {
       if (home.part === 'heath' && home.s >= cues.heathEnd) this.cross()
       if (home.arrived) this.arrive()
     }
-    if (this.stood >= 0) this.stood += dt
+    if (this.stood >= 0) { this.stood += dt; this.again(input) }
     this.weather(dt, driving)
     if (this.phase === 'drive') this.tell(driving)
     this.sky.update(dt)
@@ -210,7 +219,7 @@ class Jol implements MissionField {
     const { run } = home, seen = this.stood < 0
     this.dial.update(dt, { x: run.x, z: run.z, yaw: run.yaw, speed: run.speed, steer: run.steer }, undefined, seen)
     ctx.hud.toggleAttribute?.('data-jol-end', !seen)
-    if (this.stood < 1.2) ctx.motor?.(dt, Math.abs(run.speed), throttle * .5, false, 0, false, this.ride, this.tune, run)
+    if (this.stood < .5) ctx.motor?.(dt, Math.abs(run.speed), throttle * .5, false, 0, false, this.ride, this.tune, run)
     else if (!this.parked) { this.parked = true; ctx.parkMotor?.() }
     this.lens(dt)
     if (this.phase === 'outro' && this.end.over) this.win()
@@ -261,8 +270,9 @@ class Jol implements MissionField {
     if (this.phase !== 'drive') return
     this.phase = 'outro'
     this.stood = 0
+    this.down.fill(true)
     // They are home: whoever leaves at the last picture has finished it too.
-    this.kit.house.won?.(undefined)
+    this.kit.won()
     this.kit.guide.clear()
     this.candles.all()
     this.sky.wide()
@@ -330,7 +340,7 @@ class Jol implements MissionField {
     road.y = ctx.ground(road.x, road.z)
     // The lamps go out with the engine: now the door is the light.
     // On the way up to the house they are turned low, for the windows.
-    const lit = 1 - smooth(this.stood, 1.6, 3), low = home.part === 'valley' ? 1 - .3 * smooth(home.s, cues.junction, cues.west) - .25 * smooth(home.s, cues.windows - 24, cues.windows) : 1
+    const lit = 1 - smooth(this.stood, .4, 1.6), low = home.part === 'valley' ? 1 - .3 * smooth(home.s, cues.junction, cues.west) - .25 * smooth(home.s, cues.windows - 24, cues.windows) : 1
     for (const beam of this.beams) beam.intensity = lit * low
     for (const { material, was } of this.halos) material.opacity = was * lit
     aimHeadlights(this.beams, model, 0, [], road)

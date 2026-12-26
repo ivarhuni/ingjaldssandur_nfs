@@ -17,7 +17,8 @@ function whole(throttle:number) {
   const ctx={root:new T.Group(),hud:undefined,track:{lat:66.05,lon:-23.7},ground:(x:number,z:number)=>.02*x+.3*Math.sin(x*.05)*Math.cos(z*.04),
     draw(){},kitchen:()=>sound,sceneCue:(name:string)=>{calls.set('cue '+name,1)},say:(id:string)=>{said.push(id)},end:()=>{ended++}} as unknown as FieldContext
   const game=new Bakery(ctx,false,()=>'')
-  let t=0
+  let t=0,won=-1
+  Object.assign((game.kit as unknown as {house:object}).house,{won:()=>{won=t}})
   for(;t<300&&game.phase!=='outro';t+=dt) {
     const {id}=game.station
     if(seen.at(-1)!==id)seen.push(id)
@@ -25,6 +26,7 @@ function whole(throttle:number) {
     game.update(dt,{...still,throttle})
   }
   assert.equal(ended,1)
+  assert.ok(won>0&&t-won>1.7&&t-won<=2,'the win is written with her bite, '+(t-won).toFixed(1)+' s before the end')
   assert.deepEqual(seen,[...parts])
   game.dispose()
   return {t,calls,said}

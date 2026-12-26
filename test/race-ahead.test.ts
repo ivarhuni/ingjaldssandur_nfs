@@ -21,6 +21,7 @@ const { applyDriverPlate, plateNames } = await import('../src/plates')
 const { stockRivals } = await import('../src/rival-store')
 const { activateGraphics, activeGraphics } = await import('../src/graphics')
 const { NextRaces, nextRace } = await import('../src/next-race')
+const { castDone, castTurn } = await import('../src/race-cast')
 type Menu = import('../src/next-race').Menu
 type Valleys = import('../src/valley').Valleys
 type StockRival = import('../src/rival-store').StockRival
@@ -118,6 +119,65 @@ test('the results of a cup round prepare the next one while the finish replay ru
   forget()
 })
 
+test('the results of a quick race prepare the next course, also when this one is run again meanwhile', () => {
+  const track = course('brekka'), one = race(track)
+  frames(one)
+  for(const [i,racer] of one.racers.entries()) { racer.distance = track.length*track.laps+20+i*7; racer.finished = 100+i }
+  const next = nextRace(menu({screen:'finish',crew:one.minds && one.crew}))
+  assert.equal(next.track,racingTracks[racingTracks.indexOf(track)+1])
+  for(let i=0;i<60;i++) assert.equal(stage.prepareRace(next,0),false,'nothing was left to do')
+  // Again: the scene stands, and nothing of the draft goes.
+  const {counts} = inside.valleys, before = [counts.built,counts.dropped,stockRivals.counts.dropped]
+  const again = race(track)
+  assert.deepEqual(again.crew,one.crew)
+  stage.restart(again)
+  stage.drawRace(again,1/60)
+  assert.deepEqual([counts.built,counts.dropped,stockRivals.counts.dropped],before)
+  const later = nextRace(menu({screen:'finish',crew:again.minds && again.crew}))
+  assert.deepEqual(later,next)
+  ready(later)
+  assert.deepEqual([counts.built,counts.dropped],before.slice(0,2),'the draft started over')
+  const waiting = built()
+  castDone(again.crew)
+  inside.stop()
+  const started = race(next.track)
+  assert.deepEqual(started.crew,next.crew)
+  frames(started)
+  assert.deepEqual(built(),waiting,'the start built a valley or a rival again')
+  Object.assign(castTurn,{n:0,rests:[]})
+  forget()
+})
+
+test('an adventure gives back what waited for a race, visit after visit, and links nothing twice', () => {
+  const next = nextRace(menu()), {counts} = inside.valleys
+  const {memory,programs} = (inside.canvas as unknown as {info:{memory:{geometries:number, textures:number}, programs:unknown[]}}).info
+  const visit = () => {
+    const root = stage.field(road624,'day')
+    assert.equal(stockRivals.size,0,'cars of a race wait while an adventure runs')
+    return root
+  }
+  // What a first visit makes for good is made here.
+  ready(next)
+  stage.prepareField(visit())
+  inside.stop()
+  const rows:number[][] = []
+  for(let i=0;i<3;i++) {
+    const empty = memory.geometries
+    ready(next)
+    assert.ok(memory.geometries>empty+500,'the race was not on the card: '+(memory.geometries-empty))
+    const dropped = counts.dropped, linked = new Set(programs)
+    const root = visit()
+    assert.equal(counts.dropped,dropped+1,'a valley waits while an adventure runs')
+    assert.deepEqual([...linked].filter(program=>!programs.includes(program)),[],'a program went before the first picture')
+    stage.prepareField(root)
+    inside.stop()
+    rows.push([memory.geometries,memory.textures])
+  }
+  assert.deepEqual(rows[1],rows[0])
+  assert.deepEqual(rows[2],rows[0])
+  forget()
+})
+
 test('a split screen and the descent are prepared as they will be raced', () => {
   const second = cars[4], track = course('brekka')
   ready(nextRace(menu({screen:'split',pair:{source:'map',car:second,card:{plate:'Elín'}}})))
@@ -175,6 +235,16 @@ test('the menu guesses the race its first button starts', () => {
   for(const screen of ['driver','players','home']) assert.equal(ahead.look(menu({screen,focus:'cup'})),first)
   const other = ahead.look(menu({track:course('hals')}))
   assert.equal(other.track.id,'hals')
+  // The title has begun on the first round of the cup, and Settings go on with it, whatever course is chosen for a single race.
+  const title = new NextRaces(), cup = title.look(menu({screen:'home',focus:'cup',track:course('hraun')}))
+  assert.equal(cup.track.id,'hals')
+  const settings = (more:Partial<Menu>={}) => title.look(menu({screen:'settings',track:course('hraun'),...more}))
+  assert.equal(settings(),cup)
+  assert.equal(settings(),cup)
+  const harder = settings({p:{...p,level:'pro'}})
+  assert.notEqual(harder,cup,'another level asks for its own rivals')
+  assert.equal(harder.track.id,'hals','on the same course')
+  assert.equal(title.look(menu({screen:'home',track:course('hraun')})),harder)
   assert.equal(NextRaces.idle('race'),false)
   assert.equal(NextRaces.idle('controls'),false)
 })

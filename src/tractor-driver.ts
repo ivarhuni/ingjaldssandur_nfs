@@ -13,6 +13,25 @@ function tint(rgb:number, geometry:T.BufferGeometry) {
   return geometry.setAttribute('color',colors)
 }
 
+const nowhere = new T.Vector3()
+// Quaternion and place for a whole list of corners, in the words of
+// Vector3.applyQuaternion. Returns where the next part begins.
+function turn(from:ArrayLike<number>, {x:qx,y:qy,z:qz,w:qw}:T.Quaternion, {x:px,y:py,z:pz}:T.Vector3, to:{[i:number]:number}, start:number) {
+  for (let i=0;i<from.length;i+=3,start+=3) {
+    const x = from[i], y = from[i+1], z = from[i+2]
+    const tx = 2*(qy*z-qz*y), ty = 2*(qz*x-qx*z), tz = 2*(qx*y-qy*x)
+    to[start] = x+qw*tx+qy*tz-qz*ty+px
+    to[start+1] = y+qw*ty+qz*tx-qx*tz+py
+    to[start+2] = z+qw*tz+qx*ty-qy*tx+pz
+  }
+  return start
+}
+/** A tractor further off shows its one-piece body and keeps this one hidden. */
+function seen(node:T.Object3D|null) {
+  for (;node;node=node.parent) if (!node.visible) return false
+  return true
+}
+
 // Rigid parts share one indexed draw, including the helmet and both arms.
 // Update just positions and normals so shadow maps and ghost views get the
 // same pose without a special skinning shader or a separate bone texture.
@@ -84,7 +103,7 @@ export function tractorDriver(body:T.Group, eye:number, red:number) {
   body.add(mesh)
   const positions = (geometry.getAttribute('position') as T.BufferAttribute).setUsage(T.DynamicDrawUsage)
   const normals = (geometry.getAttribute('normal') as T.BufferAttribute).setUsage(T.DynamicDrawUsage)
-  const vertex = new T.Vector3(), up = new T.Vector3(0,1,0)
+  const up = new T.Vector3(0,1,0)
   const wrist = new T.Vector3(), axis = new T.Vector3(), elbow = new T.Vector3()
   function poseArm(section:T.Object3D, from:T.Vector3, to:T.Vector3) {
     section.position.copy(from)
@@ -125,18 +144,13 @@ export function tractorDriver(body:T.Group, eye:number, red:number) {
     }
     let offset = 0
     for (const {pose,part} of joints) {
-      const {position,normal} = part.attributes
-      for (let i=0;i<position.count;i++,offset++) {
-        vertex.fromBufferAttribute(position,i).applyQuaternion(pose.quaternion).add(pose.position)
-        positions.setXYZ(offset,vertex.x,vertex.y,vertex.z)
-        vertex.fromBufferAttribute(normal,i).applyQuaternion(pose.quaternion)
-        normals.setXYZ(offset,vertex.x,vertex.y,vertex.z)
-      }
+      turn(part.attributes.position.array,pose.quaternion,pose.position,positions.array,offset)
+      offset = turn(part.attributes.normal.array,pose.quaternion,nowhere,normals.array,offset)
     }
     positions.needsUpdate = normals.needsUpdate = true
   }
   mesh.updateMatrixWorld = force => {
-    if (stale) pose()
+    if (stale && seen(mesh)) pose()
     T.Mesh.prototype.updateMatrixWorld.call(mesh,force)
   }
   update(0,0,0,false,false)

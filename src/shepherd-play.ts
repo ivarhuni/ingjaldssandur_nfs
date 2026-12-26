@@ -2,7 +2,7 @@ import { write } from './party/album'
 import { FixedClock, fixedStep } from './fixed-clock'
 import { HerdDog, type Lead } from './herd-dog'
 import { Drone } from './herd-drone'
-import { foldWalls, middleSlots, Sorter } from './herd-fold'
+import { foldPlan, foldWalls, middleSlots, Sorter } from './herd-fold'
 import { angle, Flock, type Sheep, type Threat } from './herd-mind'
 import { road624 } from './road-624'
 import { RoamDrive } from './roam-drive'
@@ -59,7 +59,7 @@ const none: Drive = { steer: 0, throttle: 0, brake: 0, clutch: 0, boost: false, 
 export interface Land { height(x: number, z: number): number; wet(x: number, z: number): boolean; inYard(x: number, z: number): boolean }
 export type FilmName = 'dawn' | 'saddle' | 'bus' | 'aboard' | 'jump' | 'shake' | 'ram' | 'pants' | 'home' | 'gate' | 'song'
 /** Seconds of each film. All of them run on while the flock lives, and all can be skipped. */
-export const films: Readonly<Record<FilmName, number>> = { dawn: 13, saddle: 5.2, bus: 4.6, aboard: 3.2, jump: 9, shake: 5, ram: 4.4, pants: 4.6, home: 7, gate: 3, song: 5 }
+export const films: Readonly<Record<FilmName, number>> = { dawn: 13, saddle: 5.2, bus: 4.6, aboard: 3.2, jump: 9, shake: 5, ram: 4.4, pants: 4.6, home: 1.75, gate: 3, song: .1 }
 /** What just happened, for ears and hands. */
 export type Cue = 'pulse' | 'found' | 'over' | 'whistle' | 'honk' | 'leader' | 'stomp' | 'shake' | 'pants' | 'hop' | 'burst' | 'open' | 'home' | 'right' | 'wrong' | 'swing' | 'three' | 'part' | 'done'
 
@@ -352,6 +352,8 @@ export class ShepherdPlay {
     if (name === 'shake') { this.to(5); this.beginRam() }
     if (name === 'home') {
       this.allIn(false)
+      // Whoever is not through the gate yet is in by the time one looks there again.
+      for(const s of this.flock.sheep) if (Math.hypot(s.x - fold.x, s.z - fold.z) >= foldPlan.inner) this.house(s, true)
       this.run.speed = this.run.steer = 0
       this.phase = 'outro'
       this.show('song')
@@ -766,7 +768,7 @@ export class ShepherdPlay {
     { const s = Math.sin(run.yaw), c = -Math.cos(run.yaw); this.dog.guard(run.x + s * 1.3 + c * 2.7, run.z + c * 1.3 - s * 2.7) }
     this.nextIn -= dt
     this.toMouth(s => { if (this.nextIn <= 0) { this.nextIn = .125; this.house(s) } }, { pace: 6.4, near: 2.5, deep: 27 })
-    if (this.safe >= 70 || late) { this.sky.clear(); this.show('home'); this.tell('home'); this.ram.mood = 'home' }
+    if (this.safe >= 78 || late) { this.sky.clear(); this.show('home'); this.tell('home'); this.ram.mood = 'home' }
   }
   /** All that are still outside go to the mouth between the two arms; the nearest one that stands before the gate may go in. */
   private toMouth(into: (s: Sheep) => void, { pace, near, deep: stop }: { pace: number; near: number; deep: number }) {

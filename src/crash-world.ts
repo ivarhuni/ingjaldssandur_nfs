@@ -13,8 +13,9 @@ import { Playgrounds } from './crash-sites'
 import { lifted, sunk, type Wheels } from './crash-stance'
 import { Solids, touching, type Hull, type Touch } from './crash-shapes'
 import { CrashSound, strike, type CrashBus } from './crash-sound'
-import { instances, inventory, kinds, plainHouses, put, type Building, type FenceSpan, type Told2 } from './crash-stands'
-import { isDescent } from './descent'
+import { bridgeWalls, instances, inventory, kinds, plainHouses, put, type Building, type FenceSpan, type Told2 } from './crash-stands'
+import { parapet } from './bridge-parapet'
+import { bridge, deckHalfLength, descentWidth, isDescent } from './descent'
 import { asGeometry, farmSheet, hasFarmModel, type Sheet } from './farm-models'
 import { farmsModelled } from './farm-stand'
 import { melt } from './farm-things'
@@ -24,6 +25,7 @@ import { activeGraphics } from './graphics'
 import { impacts } from './impact-events'
 import { roamFinds } from './roam-discoveries'
 import type { NeonSigns } from './neon-signs'
+import { road624 } from './road-624'
 import { offLimits } from './roam-drive'
 import { fieldLens } from './story-impacts'
 import { terrainFor } from './terrain-height'
@@ -39,6 +41,7 @@ import type { VehicleModel } from './types'
 
 const { sin, cos, min, max, abs, hypot, atan2, exp } = Math
 const wrap = (a: number) => atan2(sin(a), cos(a))
+const deck = road624.at(bridge), deckYaw = atan2(deck.forward.x, -deck.forward.z)
 
 /** One machine that drives in the valley. */
 interface Body {
@@ -88,6 +91,7 @@ export class CrashWorld implements CrashGuard, Theatre {
   private readonly deepest: Touch = { nx: 0, nz: 0, deep: 0, px: 0, pz: 0 }
   private readonly land
   private readonly closeLens: () => void
+  private readonly span?: Building
   private current?: Actor[]
   private seed = 7919
   private readonly eye = new T.Vector3()
@@ -107,6 +111,7 @@ export class CrashWorld implements CrashGuard, Theatre {
     scene.traverse(o => { this.bales ??= o.userData.bales as FieldBales | undefined })
     if (this.bales) this.bales.news = { hit: (x, y, z, car, burst) => this.bale(x, y, z, hypot(car.vx, car.vz), burst), rolls: (x, y, z, vx, vz) => this.bowled(x, y, z, vx, vz) }
     plainHouses(this.told, this.solids, ctx.track, ctx.ground)
+    if (isDescent(ctx.track)) this.span = bridgeWalls(this.told, this.solids)
     this.mess = new Mess(this.root, this.ground, low)
     this.sound = new CrashSound(bus)
     this.bodies = new ToyBodies(160, this.ground)
@@ -217,7 +222,8 @@ export class CrashWorld implements CrashGuard, Theatre {
     s.air = false
     const { hull, touch, deepest } = this, fx = sin(s.yaw), fz = -cos(s.yaw), y = this.ground(s.x, s.z)
     hull.x = s.x; hull.z = s.z; hull.fx = fx; hull.fz = fz; hull.wide = b.wide; hull.long = b.long; hull.low = y + .12 + b.hop; hull.high = y + b.roof + b.hop
-    let wall: Building | undefined, changed = false
+    let wall: Building | undefined, changed = this.lead(b, s, dt)
+    hull.x = s.x; hull.z = s.z; hull.fx = sin(s.yaw); hull.fz = -cos(s.yaw)
     deepest.deep = 0
     this.solids.near(s.x, s.z, b.long + 1.2, solid => {
       if (!solid.on || !touching(hull, solid, touch)) return
@@ -227,8 +233,30 @@ export class CrashWorld implements CrashGuard, Theatre {
       changed = this.meet(b, s, o, dt) || changed
     })
     if (wall) changed = this.wall(b, s, wall, deepest) || changed
+    // Too long to turn round between the parapets: she stays as she stood.
+    if (wall && wall === this.span && !b.flight && this.wedged(b, s) && !this.wedged(b, b)) { s.x = b.x; s.z = b.z; s.yaw = b.yaw; s.vx = s.vz = 0 }
     this.keep(b, s)
     return changed
+  }
+  private wedged(b: Body, { x, z, yaw }: Readonly<Record<'x' | 'z' | 'yaw', number>>) {
+    const { hull, touch } = this
+    hull.x = x; hull.z = z; hull.fx = sin(yaw); hull.fz = -cos(yaw)
+    return this.span!.solids.some(solid => touching(hull, solid, touch) && touch.deep > .03)
+  }
+  /** Before the narrow bridge the road takes a car to its middle, so that nobody on it meets the end of a parapet. */
+  private lead(b: Body, s: CrashStep, dt: number) {
+    if (!this.span) return false
+    const { forward: f, right: r, position: p } = deck, dx = s.x - p.x, dz = s.z - p.z, along = dx * f.x + dz * f.z, far = abs(along) - deckHalfLength
+    if (far < 0 || far > 30) return false
+    const way = along < 0 ? 1 : -1, speed = way * (s.vx * f.x + s.vz * f.z), aside = dx * r.x + dz * r.z
+    if (speed < .5 || speed < .8 * hypot(s.vx, s.vz)) return false
+    const over = abs(aside) - max(.05, parapet.inner - b.wide - .1) - max(0, far - b.long) * .08
+    if (over <= 0 || abs(aside) > descentWidth(bridge + along) / 2 + .3) return false
+    const side = aside < 0 ? 1 : -1, shift = side * min(over, speed * dt * .25), turn = wrap(deckYaw + (way < 0 ? Math.PI : 0) - s.yaw)
+    s.x += r.x * shift; s.z += r.z * shift
+    // The nose comes round only when it points out over the edge.
+    if (turn * way * side > 0) s.yaw += turn * min(1, dt * 5)
+    return true
   }
   moved(ref: object) {
     const b = this.machines.get(ref)
@@ -340,7 +368,9 @@ export class CrashWorld implements CrashGuard, Theatre {
     s.x += t.nx * (t.deep + .01); s.z += t.nz * (t.deep + .01)
     const speed = hypot(s.vx, s.vz), into = -(s.vx * t.nx + s.vz * t.nz)
     if (into <= 0) return true
-    if (into < 4 || into < speed * .36) {
+    // Over a parapet nobody is thrown back: behind it is the other one, and the river.
+    const rail = o === this.span && abs(t.nx * deck.right.x + t.nz * deck.right.z) > .7
+    if (rail || into < 4 || into < speed * .36) {
       s.vx += t.nx * into * 1.02; s.vz += t.nz * into * 1.02
       const along = hypot(s.vx, s.vz)
       if (along > 2.5) {
@@ -357,7 +387,7 @@ export class CrashWorld implements CrashGuard, Theatre {
         s.hit = .2
         this.sound.play('thud', t.px, t.pz, .5)
         this.mess.dust(4, t.px, this.ground(t.px, t.pz) + .5, t.pz, 0, 0, .5, colours.plaster)
-        if (b.nudges >= 3) this.throwBack(b, s, o, t, 12)
+        if (b.nudges >= 3 && !rail) this.throwBack(b, s, o, t, 12)
       }
       return true
     }

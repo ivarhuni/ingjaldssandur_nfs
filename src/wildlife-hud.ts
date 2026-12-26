@@ -99,9 +99,9 @@ export class WildlifeHud {
     const taken=reward||play.leaving?'yes':'no'
     if(root.dataset.taken!==taken)root.dataset.taken=taken
     // Whoever speaks stands there until the recording is over, also when play has begun.
-    const {plate}=this, end=phase==='outro'
+    const {plate}=this
     plate.frame(dt,film)
-    if(!film&&phase!=='drive')plate.tell('betty',wildlifeConversation(end),{clip:end?'host-birds-outro-1':'host-birds-1'})
+    if(!film&&phase==='intro')plate.tell('betty',wildlifeConversation(false),{clip:'host-birds-1'})
     const speaks=!film&&plate.showing
     // One thing at a time: the key comes when the words are gone.
     this.key.frame(dt,phase==='drive'&&!speaks&&!reward&&!play.leaving,hand,count>0)

@@ -11,6 +11,8 @@ export type Action = DriveControl | Exclude<Nav,'flip'>
 export type DrivingAction = DriveControl | 'camera' | 'pause' | 'restart'
 export type Profile = 'keyboard' | 'controller' | 'wheel'
 type MenuAction = Exclude<Nav,'pause'|'restart'|'camera'|'flip'>
+/** One hand on a menu: half of a keyboard, the keys both halves share, or a pad. What it holds now, and what it tapped since it was last asked. */
+export type MenuHand = {id: string, name: string, held: readonly Nav[], taps: readonly Nav[], pad?: {key: string, slot: string}}
 type Pending = Nav | {menu: Nav, race?: Nav}
 export const actionLabel: Record<Action,string> = {
   get left() { return tr('Menu left','Til vinstri') },
@@ -464,12 +466,18 @@ function switchFlick(d:Device, table:MapSet) {
   return clip(x)
 }
 
-function stickDirection(d:Device) {
+function stickDirection(d:Device, was?:ReadonlySet<Nav>) {
   if (!d.standard) return
   const x = d.axes[0] ?? 0, y = d.axes[1] ?? 0
+  // Whoever holds it one way goes on doing so until the stick has clearly come back.
+  const kept = was && ({left:-x, right:x, up:-y, down:y})
+  for (const way of ['left','right','up','down'] as const) if (kept && was.has(way) && kept[way] > .42) return way
   if (Math.max(Math.abs(x),Math.abs(y)) > .6)
     return Math.abs(x) > Math.abs(y) ? x > 0 ? 'right':'left' : y > 0 ? 'down':'up'
 }
+
+/** It is held to a side, as far as a menu is concerned. */
+export const leans = (d:Device) => !!stickDirection(d,new Set(directions))
 
 export class Inputs {
   /** The left stick and WASD fly a camera, or still hold a car at its finish. The arrows and the direction pad choose. */
@@ -491,6 +499,20 @@ export class Inputs {
   private pressed = new Set<string>()
   /** Every key a hand is on, also the ones a menu has put aside. */
   private down = new Set<string>()
+  /** The menu keys that are down, and those that went down since hands() was last asked. */
+  private readonly menuKeys = new Set<string>()
+  private readonly menuTaps = new Set<string>()
+  private readonly menuPads = new Map<string,Set<Nav>>()
+  /** Two people at one keyboard: the space bar chooses for the left half, as Enter does for the right one. */
+  spaceChooses = false
+  /** Somebody walks a menu by hands() at this moment, and did so in the last picture. */
+  private walked = false
+  private asked = false
+  /** What was pressed to walk that menu and is still held. In the car it counts for nothing until it is let go. */
+  private readonly lent = new Set<string>()
+  private readonly lentPads = new Map<string,Set<Nav>>()
+  /** Pads that were gone and have not been at rest since: nothing they hold is a wish. */
+  private readonly away = new Set<string>()
   private throttleKey = ''
   private localKeys?: LocalKeys
   private repeatable = new Set<string>()
@@ -552,6 +574,7 @@ export class Inputs {
 
   padValue(pad:Device, action:Action) {
     const table=this.assignments('controller',pad), m=table[action]
+    if (this.carried(pad,table,action)) return 0
     const value=m && (!m.device || m.device===pad.key) ? output(pad,m,action==='steer') : 0
     return action==='itemNext' ? Math.max(value,switchFlick(pad,table)) : value
   }
@@ -572,6 +595,9 @@ export class Inputs {
   // the keys bound to shifting, held, feed +1 and -1. Without an argument
   // (one player) the strongest of the keyboard and every pad. Racing and
   // Drive never see it.
+  /** The keys that are held at this moment, for the keyboard drawn on Controls. */
+  keysDown() { return [...this.pressed] }
+
   /** Whether this pad's stick sets the Saga's height (a wheel's never does). */
   liftsByStick(d: Device) { return liftAxis(d, this.assignments('controller', d)) !== undefined }
 
@@ -640,6 +666,14 @@ export class Inputs {
     } catch { /* a pad without a motor stays still */ }
   }
 
+  /** The same in one pad, whoever used something last: somebody has sat down with it. */
+  shake(pad: Device | undefined, duration: number, strong = .5) {
+    if (!pad || !this.feedbackAllowed(true)) return
+    try {
+      void this.motor(pad)?.vibrationActuator?.playEffect?.('dual-rumble', { duration, strongMagnitude: strong * .8, weakMagnitude: strong }).catch(() => {})
+    } catch { /* a pad without a motor stays still */ }
+  }
+
   // Whether a connected controller can vibrate. 'none' with no controller.
   get rumbleSupport(): 'none' | 'yes' | 'no' {
     const pads = this.devices.filter(d => d.standard)
@@ -700,13 +734,15 @@ export class Inputs {
     return this.config[profile==='controller' ? this.padProfile(pad) : profile]
   }
 
-  cycleJoyCon() {
+  cycleJoyCon(d:1|-1 = 1) {
     if (!this.canSplitJoyCons && this.config.joyMode === 'auto') return
-    const mode = this.config.joyMode
-    this.config.joyMode = !this.canSplitJoyCons ? 'auto' : mode === 'auto' ? 'left' : mode === 'left' ? 'right' : 'auto'
+    const modes = ['auto','left','right'] as const
+    this.config.joyMode = !this.canSplitJoyCons ? 'auto' : modes[(modes.indexOf(this.config.joyMode) + d + 3) % 3]
     this.save()
     this.ignoreEdges = true
     this.poll()
+    // It has another name and another table now, and a button that is still down may mean something else in it.
+    for (const d of this.devices) if (d.joy) this.away.add(d.label)
   }
 
   bindingLabel(profile: Profile, action: Action, compact = false, pad = this.controller) {
@@ -856,16 +892,19 @@ export class Inputs {
     this.storyPulses.stop()
     this.localKeys?.taps.clear()
     if (preserveDrive) {
+      // What walked the menu is not for the car. The gas is: whoever presses it in the pause wants to go.
+      const walked = (key: string, a?: Action) => a !== 'throttle' && this.lent.has(key)
       for (const key of this.pressed) {
         const a = this.config.keyboard[key]
-        if (a !== 'left' && a !== 'right' && !continuous(a)) this.pressed.delete(key)
+        if (walked(key, a) || a !== 'left' && a !== 'right' && !continuous(a)) this.pressed.delete(key)
       }
       // The gas held since the finish line, all through the result page, is
       // held on the next road too: a key that is down sends no new press.
       for (const key of this.down) {
         const a = this.config.keyboard[key]
-        if (a === 'left' || a === 'right' || a && continuous(a)) this.pressed.add(key)
+        if (!walked(key, a) && (a === 'left' || a === 'right' || a && continuous(a))) this.pressed.add(key)
       }
+      this.walked = false
     } else {
       this.pressed.clear()
       this.driving.clear()
@@ -883,12 +922,18 @@ export class Inputs {
   private blur = () => {
     this.cancel()
     this.down.clear()
+    this.menuKeys.clear()
+    this.menuTaps.clear()
+    this.menuPads.clear()
+    this.lent.clear()
     this.clear()
     this.ignoreEdges = true
   }
 
   private keyUp = (e: KeyboardEvent) => {
     this.down.delete(e.code)
+    this.menuKeys.delete(e.code)
+    this.lent.delete(e.code)
     this.pressed.delete(e.code)
     this.repeatable.delete(e.code)
   }
@@ -942,6 +987,11 @@ export class Inputs {
       return
     }
     if (nav === 'confirm' && !e.repeat) this.keyboardChoice()
+    if (!e.repeat && this.menuNav(key)) {
+      this.menuKeys.add(key)
+      this.menuTaps.add(key)
+      if (this.walked) this.lent.add(key)
+    }
     const shared = nav && (direct(action) || edge(action))
     if (e.repeat || this.pressed.has(key)) {
       if (nav && this.repeatable.has(key) && directions.includes(nav)) this.pending.push(shared ? {menu:nav} : nav)
@@ -1120,9 +1170,43 @@ export class Inputs {
     return !!m && (!m.device || m.device===d.key) && output(d,m,false)>=.35
   }
 
+  /**
+   * Whether this would be driven with something that was pressed to walk a menu and is still held. Gas is meant: whoever
+   * chooses Resume with the button that is also the pedal wants to go.
+   */
+  private carried(d:Device, table:MapSet, action:Action) {
+    const lent=this.lentPads.get(d.key), m=table[action]
+    // While the menu is open nobody drives, and Controls shows what the hands do.
+    if (this.walked || !lent || !m || action==='throttle' || menu(action) || direct(action)) return false
+    if (m.axis) {
+      const way=m.index<2 && stickDirection(d,lent)
+      return !!way && lent.has(way)
+    }
+    const on=(m:Mapping)=>m.alternate===undefined ? [m.index] : [m.index,m.alternate]
+    return [...lent].some(nav=>{const n=table[nav as Action];return !!n && !n.axis && on(n).some(i=>on(m).includes(i))})
+  }
+  /** Who has come back, and who has let go. */
+  private settlePads(before:readonly Device[]) {
+    for (const d of before) if (!this.devices.some(p=>p.key===d.key)) { this.away.add(d.label);this.lentPads.delete(d.key) }
+    if (!this.away.size && !this.lentPads.size) return
+    for (const d of this.devices) {
+      const lent=this.lentPads.get(d.key)
+      if (lent) {
+        const way=stickDirection(d,lent)
+        for (const nav of lent) if (nav!==way && !this.navigationHeld(d,nav as Action)) lent.delete(nav)
+        if (!lent.size) this.lentPads.delete(d.key)
+      }
+      if (this.away.has(d.label) && !stickDirection(d,new Set(directions))
+        && !commands.some(a=>(menu(a) || direct(a)) && this.navigationHeld(d,a))) this.away.delete(d.label)
+    }
+  }
+
   poll() {
     const previousDevices = this.devices
     this.devices = this.sample()
+    this.settlePads(previousDevices)
+    if (!this.asked) this.walked = false
+    this.asked = false
     // Two simultaneous drivers stay assigned even when one is coasting or
     // the other has just pressed a key. Ignore unseated spare controllers.
     const driving=(this.inDrive ? this.localKeys?.drivers : undefined) ?? [...this.driving]
@@ -1152,7 +1236,7 @@ export class Inputs {
       const table = d.standard ? this.assignments('controller',d) : this.config.wheel
       for (const action of commands) {
         const m = table[action]
-        if (!m || (m.device && m.device !== d.key) || blocked?.has(action)) continue
+        if (!m || (m.device && m.device !== d.key) || blocked?.has(action) || this.carried(d,table,action)) continue
         const strength = action==='itemNext' ? Math.max(output(d,m,false),switchFlick(d,table)) : output(d,m,action === 'steer')
         if(action==='confirm' && d.standard && strength>=.55 && !confirmation) confirmation=d
         merge(action, strength, d.label)
@@ -1252,6 +1336,57 @@ export class Inputs {
     }
     this.pending.length = 0
     return result
+  }
+
+  /** What a key does in a menu: its own meaning there first, then what the player has given it. */
+  private menuNav(code: string): Nav|undefined {
+    const own = code === 'Space' && this.spaceChooses ? 'confirm' : keyNav[code], action = this.config.keyboard[code]
+    if (own) return own
+    // The steering keys choose in a menu only where they are also menu keys.
+    if (action && action !== 'left' && action !== 'right' && (menu(action) || direct(action))) return action as Nav
+  }
+
+  /**
+   * Every hand on the menu for itself, after poll(). actions() mixes them into one queue, where the second
+   * pad's press is lost while the first one holds the same way. Nobody chooses while a key is being bound.
+   */
+  hands(): MenuHand[] {
+    // What was held when the menu opened is the car's, and what is pressed from now on is the menu's.
+    const fresh = this.walked
+    this.walked = this.asked = true
+    if (!fresh) this.menuPads.clear()
+    if (this.capture) {
+      this.menuTaps.clear()
+      this.menuPads.clear()
+      return []
+    }
+    const side = (keys: Iterable<string>, id: string) => {
+      const navs = new Set<Nav>()
+      for (const code of keys) {
+        const nav = this.menuNav(code)
+        if (nav && (code === 'Space' ? 'wasd' : keyNav[code] && directions.includes(nav) ? code.startsWith('Arrow') ? 'arrows' : 'wasd' : 'keys') === id) navs.add(nav)
+      }
+      return [...navs]
+    }
+    const hands: MenuHand[] = ['wasd','arrows','keys'].map(id => ({id, name:id, held:side(this.menuKeys,id), taps:side(this.menuTaps,id)}))
+    this.menuTaps.clear()
+    for (const key of this.menuPads.keys()) if (!this.devices.some(d => d.key === key)) this.menuPads.delete(key)
+    for (const d of this.devices) {
+      const table = d.standard ? this.assignments('controller',d) : this.config.wheel
+      const was = this.menuPads.get(d.key), held = new Set<Nav>()
+      for (const action of commands) {
+        const m = table[action]
+        if (!m || !menu(action) && !direct(action) || m.device && m.device !== d.key) continue
+        if (output(d,m,false) >= (was?.has(action as Nav) ? .35 : .55)) held.add(action as Nav)
+      }
+      const direction = stickDirection(d,was)
+      if (direction) held.add(direction)
+      if (this.away.has(d.label)) held.clear()
+      this.menuPads.set(d.key,held)
+      if (fresh) for (const nav of held) if (!was?.has(nav)) this.lentPads.set(d.key,(this.lentPads.get(d.key) ?? new Set()).add(nav))
+      hands.push({id:d.key, name:d.label, held:[...held], taps:[], pad:{key:d.key, slot:d.slot}})
+    }
+    return hands
   }
 
   private clearEdges() {
@@ -1459,6 +1594,8 @@ export class Inputs {
     const key=profile==='controller' ? this.padProfile(pad) : profile
     Object.assign(this.config, {[key]:defaults()[key]})
     this.save()
+    // What is held in this moment got its meaning from the old table. The shoreline hears every pad with this layout again when it has let go.
+    for (const d of this.devices) if (d.standard && this.padProfile(d)===key) this.away.add(d.label)
     if (key==='nintendo' || key==='dualshock' || key==='solo') {
       // The button that confirmed Restore on a legacy layout now means Back.
       // Sample that hold immediately, before accepting fresh menu presses.

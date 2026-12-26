@@ -242,7 +242,7 @@ export class Kitchen {
   undress() { this.worn.show(false) }
 }
 /** Seconds into the act at which one thing becomes another: the lens has nothing but the window and the evening in its picture, or nothing but the sample on the wall. */
-export const swapAt = { kitchen: 1.95, dressing: 1.75, outside: 2.15 } as const
+export const swapAt = { kitchen: 1.95, dressing: 1.75 } as const
 /** Which of the touches of the needles are heard. */
 export const heard = [1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0] as const
 const smooth0 = (v: number, a: number, b: number) => Math.max(0, Math.min(1, (v - a) / (b - a)))

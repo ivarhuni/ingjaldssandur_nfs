@@ -1,4 +1,4 @@
-import { bridge } from './descent'
+import { bridge, deckHalfLength, descentWidth } from './descent'
 import { crash, crashStep } from './crash-guard'
 import { FixedClock, fixedStep } from './fixed-clock'
 import { performance } from './performance'
@@ -15,6 +15,8 @@ const approach = (a:number,b:number,step:number)=>a+Math.max(-step,Math.min(step
 export type Ground = {
   wet(x:number,z:number):boolean
   inYard(x:number,z:number):boolean
+  /** A drawn river, water or gravel, stands more than 35 cm over the ground here (terrain-height.ts). */
+  deep?(x:number,z:number):boolean
   /** Free Roam: metres to the middle of the nearest road, and the lie of the land. */
   pace?:{road(x:number,z:number):number,height(x:number,z:number):number}
 }
@@ -29,36 +31,62 @@ export const roamStep = fixedStep
 
 type Pose = {x:number,z:number,yaw:number}
 
-// Outside the valley, in a farm yard, or in water away from the bridge deck.
+// The deck over Áin carries a car as far out as it is built: the lane and the lip of 20 cm under the parapets (road-surface.ts),
+// and the road at both its ends. Beside it is the river.
+const lip=.2, ends=12
+
+function onDeck(x:number,z:number) {
+  const dx=x-deck.position.x, dz=z-deck.position.z
+  const along=dx*deck.forward.x+dz*deck.forward.z
+  return Math.abs(along)<=ends && Math.abs(dx*deck.right.x+dz*deck.right.z)<=descentWidth(bridge+along)/2+lip
+}
+
+// Outside the valley, in a farm yard, or in water that no deck lies over.
 export function offLimits(land:Ground,x:number,z:number) {
   if(Math.abs(x)>3260 || z>6130 || z< -3260 || land.inYard(x,z)) return true
-  if(!land.wet(x,z)) return false
+  return land.wet(x,z) && !onDeck(x,z)
+}
+
+/** The cut that Áin runs through beside the bridge: four metres straight down, and no place for a wheel. */
+function inCut(x:number,z:number) {
   const dx=x-deck.position.x, dz=z-deck.position.z
-  return Math.abs(dx*deck.right.x+dz*deck.right.z)>2.25 ||
-    Math.abs(dx*deck.forward.x+dz*deck.forward.z)>12
+  return Math.abs(dx*deck.forward.x+dz*deck.forward.z)<deckHalfLength && Math.abs(dx*deck.right.x+dz*deck.right.z)<8
+}
+
+// The corners of a car: half its breadth and half its length.
+const beam=.9, nose=2.1
+/** The middle of the car is dry, but the river stands in its doors or over its bonnet, or it hangs over the edge beside the bridge. */
+export function aground(land:Ground,x:number,z:number,yaw:number) {
+  if(!land.deep || onDeck(x,z)) return false
+  const fx=Math.sin(yaw),fz=-Math.cos(yaw)
+  for(let i=0;i<4;i++) {
+    const a=i<2?nose:-nose,b=i%2?beam:-beam,cx=x+a*fx-b*fz,cz=z+a*fz+b*fx
+    if(land.deep(cx,cz) || inCut(cx,cz)) return true
+  }
+  return false
 }
 
 // Where the houses answer for themselves, only the valley's edge and the water are left.
 const opened=new WeakMap<Ground,Ground>()
 export function openYards(land:Ground) {
   let open=opened.get(land)
-  if(!open)opened.set(land,open={wet:(x,z)=>land.wet(x,z),inYard:()=>false})
+  if(!open)opened.set(land,open={wet:(x,z)=>land.wet(x,z),inYard:()=>false,deep:(x,z)=>!!land.deep?.(x,z)})
   return open
 }
 
 // The nearest dry point on 624, facing along the road. Only search on
 // reset. Reuse one frame and stay clear of the bridge.
 export function roadRecovery(land:Ground,from:{x:number,z:number}) {
-  const frame=road624.at(0)
+  const frame=road624.at(0), way=()=>Math.atan2(frame.forward.x,-frame.forward.z)
   let best=Infinity, at=0
   for(let d=0;d<=road624.length;d+=10) {
     if(Math.abs(d-bridge)<20) continue
     const {x,z}=road624.at(d,frame).position
     const error=(x-from.x)**2+(z-from.z)**2
-    if(error<best && !offLimits(land,x,z)) {best=error;at=d}
+    if(error<best && !offLimits(land,x,z) && !aground(land,x,z,way())) {best=error;at=d}
   }
-  const {position,forward}=road624.at(at,frame)
-  return {x:position.x,z:position.z,yaw:Math.atan2(forward.x,-forward.z)}
+  const {position}=road624.at(at,frame)
+  return {x:position.x,z:position.z,yaw:way()}
 }
 
 // Drive in world space. The open stage supplies a safe road to return to,
@@ -179,7 +207,7 @@ export class RoamDrive {
     now.yaw+=Math.sign(this.speed)*this.steer*turn*dt*grip*this.car.grip
     // Too steep for wheels, or standing in the water: TF-LÓA comes.
     this.steep=hill>.4 && speed<3 && input.throttle>.05?this.steep+dt:0
-    this.soaked=speed<1 && this.land.wet(now.x,now.z) && offLimits(openYards(this.land),now.x,now.z)?this.soaked+dt:0
+    this.soaked=speed<1 && (this.land.wet(now.x,now.z) && offLimits(openYards(this.land),now.x,now.z) || aground(this.land,now.x,now.z,now.yaw))?this.soaked+dt:0
     if(this.steep>5 || this.soaked>1) {this.recover(this.soaked>1?'water':'stuck');return}
     const x=now.x+Math.sin(now.yaw)*this.speed*dt
     const z=now.z-Math.cos(now.yaw)*this.speed*dt
@@ -188,7 +216,7 @@ export class RoamDrive {
     if(guard) {
       wish.x=x;wish.z=z;wish.yaw=now.yaw
       wish.vx=Math.sin(now.yaw)*this.speed;wish.vz=-Math.cos(now.yaw)*this.speed
-      const thrown=guard.step(this,wish,dt), out=thrown && !wish.air && offLimits(openYards(this.land),wish.x,wish.z), swims=out && this.land.wet(wish.x,wish.z)
+      const thrown=guard.step(this,wish,dt), sunk=thrown && !wish.air && aground(this.land,wish.x,wish.z,wish.yaw), out=thrown && !wish.air && (sunk || offLimits(openYards(this.land),wish.x,wish.z)), swims=out && (sunk || this.land.wet(wish.x,wish.z))
       if(thrown && !out || swims) {
         now.x=wish.x;now.z=wish.z;now.yaw=wish.yaw
         this.speed=wish.vx*Math.sin(now.yaw)-wish.vz*Math.cos(now.yaw)
@@ -199,8 +227,9 @@ export class RoamDrive {
         return
       }
     }
-    if(offLimits(guard?openYards(this.land):this.land,x,z)) {
-      const wet=this.land.wet(x,z)
+    const deep=aground(this.land,x,z,now.yaw)
+    if(deep || offLimits(guard?openYards(this.land):this.land,x,z)) {
+      const wet=deep || this.land.wet(x,z)
       // A vehicle that runs into the river goes in.
       if(wet&&speed>3) {this.recover('water');return}
       this.impact=Math.max(this.impact,Math.min(1,speed/23))

@@ -1295,12 +1295,36 @@ test('restoring kart defaults with legacy Confirm held waits for a fresh Back pr
     const restored=new Inputs(host)
     pad.buttons[0]=1;restored.poll()
     assert.deepEqual(restored.actions(false),['confirm'])
+    // The shoreline reads every hand for itself, and the button that is still down means Back from here on.
+    assert.deepEqual(restored.hands().at(-1)!.held,['confirm'])
     restored.reset('controller')
-    restored.poll()
-    assert.deepEqual(restored.actions(false),[])
-    pad.buttons[0]=0;restored.poll()
+    for(let n=0;n<3;n++) {
+      restored.poll()
+      assert.deepEqual(restored.actions(false),[])
+      assert.deepEqual(restored.hands().at(-1)!.held,[],id+' still holds the button that chose')
+    }
+    pad.buttons[0]=0;restored.poll();restored.hands()
     pad.buttons[0]=1;restored.poll()
     assert.deepEqual(restored.actions(false),['back'])
+    assert.deepEqual(restored.hands().at(-1)!.held,['back'])
+  }
+})
+
+test('restoring a layout that two controllers share mutes the one that chose it, whoever it was asked for',()=>{
+  for(const [id,chooses] of [['Switch Pro',1],['Switch Pro',0],['DualShock 4',1]] as const) {
+    const {inputs:i,host,memory,web}=fixture(), old=legacyControls(i)
+    delete old.controller.item
+    memory.set('sandur.controls.v1',JSON.stringify(old))
+    const pads=[joystick(id,0,[0,0]),joystick(id,1,[0,0])]
+    web.push(...pads)
+    const restored=new Inputs(host), held=()=>{restored.poll();return restored.hands().slice(-2)[chooses].held}
+    assert.deepEqual(held(),[])
+    pads[chooses].buttons[0]=1
+    assert.deepEqual(held(),['confirm'])
+    restored.reset('controller',restored.devices[0])
+    for(let n=0;n<3;n++) assert.deepEqual(held(),[],id+' '+chooses)
+    pads[chooses].buttons[0]=0;held();pads[chooses].buttons[0]=1
+    assert.deepEqual(held(),['back'])
   }
 })
 
@@ -2136,4 +2160,72 @@ test('the button that turns a menu over is shown only while it does so',()=>{
   assert.equal(i.flipLabel('controller'),'')
   assert.ok(!press(5).includes('flip'))
   i.dispose()
+})
+
+test('what was pressed to walk a menu does not steer the car when it closes, and what was held before it does',()=>{
+  const {inputs:i,key}=fixture()
+  const look=()=>{i.poll();i.actions(false);i.hands()}
+  key('KeyW');i.poll();i.actions(true);i.drive()
+  i.clear();look() // Paused with the gas down.
+  key('ArrowRight');look() // The volume runs.
+  i.clear();look() // Another page of the menu.
+  i.clear(true) // Esc, and nobody has let go of anything.
+  i.poll()
+  let on=i.drive()
+  assert.deepEqual([on.steer,on.throttle],[0,1])
+  i.clear(true);key('ArrowRight',true,true);i.poll()
+  assert.equal(i.drive().steer,0,'its own repeat is no press')
+  key('ArrowRight',false);key('ArrowRight');i.poll()
+  on=i.drive()
+  assert.equal(on.steer,1,'let go and pressed anew it steers')
+  // A key that is pressed while the road is being built was not for the menu.
+  i.clear();look();key('ArrowRight',false);i.clear(true);i.poll()
+  key('ArrowLeft');i.poll();i.clear(true)
+  assert.equal(i.drive().steer,-1)
+})
+
+test('the gas that is pressed in the pause drives when the menu closes, and the brake that walked it does not',()=>{
+  for(const [gas,brake] of [['KeyW','KeyS'],['ArrowUp','ArrowDown']]) {
+    const {inputs:i,key}=fixture(), look=()=>{i.poll();i.actions(false);i.hands()}
+    i.clear();look();look()
+    key(gas);look();key('Escape');key('Escape',false);look();i.clear(true);i.poll()
+    assert.equal(i.drive().throttle,1,gas)
+    key(gas,false);i.poll()
+    assert.equal(i.drive().throttle,0)
+    i.clear();look();look();key(brake);look();i.clear(true);i.poll()
+    assert.equal(i.drive().brake,0,brake)
+  }
+})
+
+test('the stick and the buttons that walked a menu do nothing in the car until they have come home, and the gas button drives',()=>{
+  const {inputs:i,web}=fixture(), look=()=>{i.poll();i.actions(false);i.hands()}
+  const pad=joystick('Xbox Wireless Controller',0,[0,0,0,0]);web.push(pad)
+  i.poll();i.actions(true);i.drive()
+  i.clear();look()
+  pad.axes[0]=1;look();i.clear(true);i.poll()
+  assert.equal(i.drive().steer,0)
+  assert.equal(i.padValue(i.devices[0],'steer'),0,'nor for one of two players')
+  pad.axes[0]=-1;i.poll()
+  assert.equal(i.drive().steer,-1,'the other way is a new wish')
+  pad.axes[0]=0;i.poll();pad.axes[0]=1;i.poll()
+  assert.equal(i.drive().steer,1)
+  // Held when the menu opened: it is the car's and stays so.
+  i.clear();look();i.clear(true);i.poll()
+  assert.equal(i.drive().steer,1)
+  // Controls shows what the hands do while they walk its page: only the car is spared.
+  pad.axes[0]=0;i.poll();i.clear();look()
+  pad.axes[0]=1;pad.buttons[7]=1;look();look()
+  assert.equal(i.live().steer,1,'the stick that walks turns the wheel on the page')
+  pad.buttons[7]=0;i.clear(true);i.poll()
+  assert.equal(i.drive().steer,0)
+  // A chooses, and is the nitro too.
+  pad.axes[0]=0;i.clear();look()
+  pad.buttons[0]=1;look();i.clear(true);i.poll()
+  assert.equal(i.drive().boost,false)
+  pad.buttons[0]=0;i.poll();pad.buttons[0]=1;i.poll()
+  assert.equal(i.drive().boost,true)
+  const other=joystick('Nintendo Switch Pro Controller',1,[0,0,0,0]);web.length=0;web.push(other)
+  i.poll();i.clear();look();look()
+  other.buttons[1]=1;look();i.clear(true);i.poll()
+  assert.equal(i.drive().throttle,1,'whoever chooses Resume with the pedal wants to go')
 })

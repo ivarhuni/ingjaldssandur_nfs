@@ -8,6 +8,7 @@ import type { StoryLine, StorySpeaker } from './story-book'
 import { storyVoiceClips } from './story-voices'
 import { terrainFor } from './terrain-height'
 import type { Car, Drive, Tune } from './types'
+import { closing } from './closing'
 
 // Mission 16, Ljósin á Sæbóli. The red Massey ploughs the last 900 m of road
 // 624 and the spur into Sæból. Small drifts burst at any speed. A big drift
@@ -31,7 +32,10 @@ export const ploughTuning={
 // Bettý switches on Sæból, and only once the church strings have run round
 // the roof does a press finish: a press before that hurries nothing. Without
 // a press it ends by itself.
-export const ploughOutro={lookBack:3.8, lights:6.6, tree:7.6, line:8, ready:10.2, end:13} as const
+// That is the story, where she gives her spare wheel away. On a visit there is
+// one picture: she is at the switch, Sæból lights up, and the blanket has them.
+export const ploughOutro={lookBack:3.8, lights:6.6, line:8, ready:10.2, end:13} as const
+const visitOutro={lookBack:0, lights:.5, line:.6, ready:.8, end:closing} as const
 // The surveyed road ends here; the plough takes it to its end, as the
 // Christmas drive does, then turns up Sæból's farm track.
 export const roadEnd=descentLength+runout
@@ -287,7 +291,9 @@ export class PloughPlay {
     return undefined
   }
   // The finish is offered once the lights have run round the church.
-  get ready(){return this.phase==='outro' && this.arrival>=ploughOutro.ready}
+  get ready(){return this.phase==='outro' && this.arrival>=this.outro.ready}
+  /** When what happens in the yard, in seconds after the tractor stood. */
+  get outro(){return this.wheel?ploughOutro:visitOutro}
   // A line spoken from Sæból or another farm comes through the handset.
   get overRadio(){return !!this.line && !this.parked}
 
@@ -387,7 +393,7 @@ export class PloughPlay {
     if(this.time>ploughTuning.callWait)this.answered=true
     if(this.phase==='outro') {
       this.arrival+=dt
-      if(this.arrival>ploughOutro.lights && !this.lightsOn) {
+      if(this.arrival>this.outro.lights && !this.lightsOn) {
         this.lightsOn=true
         this.events.push({type:'lights'})
         // A drift nobody hit sinks by itself as Sæból lights up.
@@ -399,10 +405,10 @@ export class PloughPlay {
           this.events.push({type:'sink',drift:d.index})
         }
       }
-      if(this.arrival>ploughOutro.line)this.say(this.wheel?'wheel':'w2')
+      if(this.wheel && this.arrival>this.outro.line)this.say('wheel')
       run.update(dt,this.steering(0,0,1,true))
       if(input.item || input.kvitta)this.advance()
-      if(this.arrival>=ploughOutro.end)this.finish()
+      if(this.arrival>=this.outro.end)this.finish()
       return
     }
     let throttle=clamp(input.throttle,0,1),steer=clamp(input.steer,-1,1),brake=input.brake

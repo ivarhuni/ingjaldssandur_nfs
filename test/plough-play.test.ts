@@ -226,9 +226,10 @@ test('in the story her last words are for Kolla’s wheel, from the map they are
       panel.update()
       if(play.phase==='outro')strip.add(ploughErrand(play))
     }
-    assert.equal(said.at(-1),wheel?'wheel':'w2')
-    assert.ok(!said.includes(wheel?'w2':'wheel'))
-    assert.equal(play.line?.id,said.at(-1))
+    // What she says about the lights goes on over the leap: the kit has it (closing.ts).
+    assert.equal(said.at(-1),wheel?'wheel':'w1')
+    assert.ok(!said.includes('w2'))
+    if(wheel)assert.equal(play.line?.id,'wheel')
     // On her own step and not over the radio, in the words that stand on the glass.
     const {speaker,text}=storyVoiceClips['s09-mid-1'],spoken=heard.filter(([id])=>id==='s09-mid-1')
     assert.deepEqual(spoken,wheel?[['s09-mid-1',false]]:[])
@@ -265,7 +266,7 @@ test('nobody touches the tractor: it ploughs by itself, and the key stays with t
 
 test('a press in the yard before the lights have run hurries nothing',()=>{
   for(const hz of [30,60,120]) {
-    const play=new PloughPlay(massey,makeTune(massey),memory())
+    const play=new PloughPlay(massey,makeTune(massey),memory(),false,true)
     let lightsAt=-1,cheers=0
     for(let f=0;f<hz*400 && play.phase!=='done';f++) {
       const outro=play.phase==='outro'
@@ -327,7 +328,7 @@ test('W alone, from the first second, comes to the end by itself',()=>{
     let f=0
     for(;f<hz*170 && !play.finished;f++)play.update(1/hz,{...idle,throttle:1})
     assert.ok(play.finished,'not over after 170 s')
-    assert.ok(play.arrival>=ploughOutro.end)
+    assert.ok(play.arrival>=play.outro.end&&play.arrival<2,'the blanket has them '+play.arrival.toFixed(1)+' s after they stand')
     assert.equal(play.answered,true)
   }
 })
@@ -733,7 +734,7 @@ test('a road left half way is taken up again at the last lamp, with the lamps li
   }
   assert.equal(again.phase,'done')
   assert.equal(again.lit,again.lamps.length)
-  assert.equal(lines,3,'the children, and Bettý twice in the yard')
+  assert.equal(lines,2,'the children, and Bettý in the yard')
   // A finished road, and one begun anew, start at the first metre.
   assert.equal(store.getItem(ploughAtKey),'0')
   assert.equal(start(true).far,0)
@@ -744,7 +745,7 @@ test('a road left half way is taken up again at the last lamp, with the lamps li
   assert.equal(start(true).far,0)
 })
 
-test('the end is three still pictures: the tractor whole in the two that show it, nothing against the lens, and the horn on the roof answers the second seat',t=>{
+for(const onTrail of [true,false])test('the end is still pictures: '+(onTrail?'in the story back over the road, then her at the switch':'on a visit only her at the switch')+', nothing against the lens, and the horn on the roof answers the second seat',t=>{
   const body=miniDocument(t),root=new Group()
   const paint:object=new Proxy(function(){},{get:(_,key)=>key===Symbol.toPrimitive?()=>0:paint,apply:()=>paint,set:()=>true})
   const page=document as unknown as {createElement:(tag:string)=>unknown}
@@ -759,8 +760,8 @@ test('the end is three still pictures: the tractor whole in the two that show it
   // The real cut of the missions beside it: whatever it takes for a jump it hides behind a wipe.
   const hidden:string[]=[],theatre={running:false,begin:(kind:string)=>{hidden.push(kind)}} as unknown as LensTheatre
   const cut=new MissionCut(drivingSurface(road624),{theatre,keep:()=>false,wipes:['snow']})
-  const kit={wipes(){},filming(){cut.filming=true},dissolve:false}
-  const ctx={root,hud:body as unknown as HTMLElement,track:road624,light:'aurora',winter:true,car:massey,kit,
+  const kit={wipes(){},filming(){cut.filming=true},dissolve:false,words(){},say(){},host:{parting:[]}}
+  const ctx={root,hud:body as unknown as HTMLElement,track:road624,light:'aurora',winter:true,car:massey,kit,onTrail,
     second:()=>({steer:0,throttle:0,brake:0}),tune:makeTune,ground:drivingSurface(road624),end(){},
     draw(eye:Vector3,aim:Vector3,fov:number,dt:number){
       lens.position.copy(eye);lens.fov=fov;lens.lookAt(aim)
@@ -780,14 +781,14 @@ test('the end is three still pictures: the tractor whole in the two that show it
   const long=whole.getSize(new Vector3()).length()*.7,tree=(field as unknown as {world:{tree:{x:number,z:number}}}).world.tree
   const corner=new Vector3(),where=new Vector3()
   let jumps=0
-  for(let i=0;i<30*12.8;i++) {
+  for(let i=0;i<30*(onTrail?12.8:1.7);i++) {
     where.copy(lens.position)
     field.update(1/30,{...idle,throttle:1})
     const t=(i+1)/30,at=lens.position
     if(i&&at.distanceTo(where)>1.5)jumps++
     assert.ok(Math.hypot(tree.x-at.x,tree.z-at.z)>10,'the tree stands against the lens at '+t.toFixed(1)+' s')
     assert.ok(at.distanceTo(tractor.position)>long,'the tractor is '+at.distanceTo(tractor.position).toFixed(1)+' m from the lens')
-    if(t>ploughOutro.lookBack-.1&&t<ploughOutro.tree+.1)continue
+    if(!onTrail||t>ploughOutro.lookBack-.1)continue
     lens.updateProjectionMatrix()
     lens.updateMatrixWorld(true)
     for(let c=0;c<8;c++) {
@@ -795,7 +796,7 @@ test('the end is three still pictures: the tractor whole in the two that show it
       assert.ok(Math.abs(corner.x)<.97&&Math.abs(corner.y)<.9&&corner.z<1,'the tractor is cut at '+t.toFixed(1)+' s: '+corner.toArray().map(v=>v.toFixed(2)))
     }
   }
-  assert.equal(jumps,2,'two cuts and no flight between the pictures')
+  assert.equal(jumps,onTrail?1:0,'a cut and no flight between the pictures')
   assert.deepEqual(hidden,[],'nothing is blown over a cut of the film')
   field.dispose()
 })

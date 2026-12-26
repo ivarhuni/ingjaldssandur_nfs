@@ -6,9 +6,9 @@ import type { Track } from './types'
 
 type CupStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
-function slot(route: readonly Track[]) {
-  return cupRoutes[cupRouteIndex(route)]?.id ?? 'custom'
-}
+/** The id of one of the eight cups. All the family's own rounds share one place. */
+export const cupSlot = (route: readonly Track[]) => cupRoutes[cupRouteIndex(route)]?.id ?? 'custom'
+const slot = cupSlot
 
 // A Cup a newer build saved, which this build cannot read, waits here instead
 // of being replaced. The newer build resumes it from this key.
@@ -27,6 +27,22 @@ export function readCupSave(storage: Pick<Storage, 'getItem'>, split: boolean,
   if (saved && slot(saved.route) === requested) return saved
   const kept = aside()
   if (kept && slot(kept.route) === requested) return kept
+}
+
+/** The save of each of the eight cups for this many players, in the order of the list. */
+export const cupSaves = (storage: Pick<Storage, 'getItem'>, split: boolean, level: Profile['level']) =>
+  cupRoutes.map(({ id, tracks }) => ({ id, saved: readCupSave(storage, split, level, tracks) }))
+
+/** The save that is lost when a new cup over this route has finished its first round. Every other cup keeps its own. */
+export function replacedCup(storage: Pick<Storage, 'getItem'>, split: boolean, level: Profile['level'], route: readonly Track[]): Cup | undefined {
+  const saved = readCupSave(storage, split, level, route)
+  if (!saved || saved.route.every((track, i) => track.id === route[i].id)) return saved
+  // Other rounds of the family's own go too, unless they wait beside a newer build's save: that place is cleared only by the same rounds.
+  const key = split ? splitCupKey : cupKey
+  return [key, key + '.' + slot(route)].some(name => {
+    const there = Cup.restore(storage.getItem(name), level, split)
+    return there && slot(there.route) === slot(route)
+  }) ? saved : undefined
 }
 
 // Cup.checkpoint() marks a first finish as stored before storage accepts it.

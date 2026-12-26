@@ -2,7 +2,7 @@ import { tr } from '../../i18n'
 import type { MissionCard } from '../mission'
 
 export const card:MissionCard={
-  id:'kassabill',group:'race',order:10,
+  id:'kassabill',group:'race',order:10,parts:7,
   title:()=>tr('Soap-box race','Kassabílarallið'),
   line:()=>tr('Build a car from odds and ends and race the farm children down the whole mountain.','Smíðið kassabíl úr alls konar dóti og akið í kapp við krakkana niður fjallið.'),
   site:'Sandsheiði',car:'massey',light:'day',winter:false,

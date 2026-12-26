@@ -20,8 +20,10 @@ const order=[3,0,1,2] as const
 /** The pots stand before the first wall, and by the rail once it is painted. */
 const potX=[-2.0,-1.58,-1.16] as const, potZ=3.0
 export const roller=.235
-/** Seconds of W for a whole wall, from one band to the next, and how high Aron Máni reaches. */
-const whole=14.6, across=.12
+/** The sleeves they put on when they have got the knack, after the first wall: twice as wide, so half the bands. */
+export const broad=2
+/** Seconds of W for a whole wall with the narrow sleeve, from one band to the next, and how high Aron Máni reaches. */
+const whole=12.6, across=.12
 const split=(wall:Wall)=>wall.side%2?1.6:1.28
 /** Where the two of them stand at the pots, from the middle of the one that is chosen: along the row, before it, and how they are turned. */
 const spots=[{x:.04,z:-.57,yaw:-.38},{x:.70,z:-.42,yaw:-.5}] as const
@@ -31,11 +33,11 @@ const v=new T.Vector3(), w=new T.Vector3(), n=new T.Vector3(), q=new T.Quaternio
 /** What one of them rolls without going to the side: its middle along the wall, and the stretches where there are boards. */
 export interface Band {readonly x:number,readonly parts:readonly (readonly [from:number,to:number])[],done:boolean}
 /** The bands of a wall from the left as one looks at it: i 0 the lower ones, 1 those under the eaves. */
-export function bandsOf(wall:Wall,i:0|1):Band[] {
-  const long=2*wall.half-roller, many=Math.ceil(long/.215)+1, at=split(wall), list:Band[]=[]
+export function bandsOf(wall:Wall,i:0|1,size=1):Band[] {
+  const wide=roller*size, long=2*wall.half-wide, many=Math.ceil(long/(wide-.02))+1, at=split(wall), list:Band[]=[]
   for(let k=0;k<many;k++) {
-    const x=-wall.half+roller/2+k*long/(many-1), parts:[number,number][]=[]
-    for(const dx of [-.06,0,.06])for(const [from,to] of boardsAt(wall.side,x+dx)) {
+    const x=-wall.half+wide/2+k*long/(many-1), parts:[number,number][]=[]
+    for(const dx of size>1?[-.18,-.06,.06,.18]:[-.06,0,.06])for(const [from,to] of boardsAt(wall.side,x+dx)) {
       // What ends just above the line is his who began it.
       const low=to<=at+.1, high=from>at-.25, part:[number,number]|undefined=low?i?undefined:[from,to]:high?i?[from,to]:undefined:i?[at-.10,to]:[from,at]
       if(!part)continue
@@ -76,23 +78,37 @@ class Roller {
   /** Metres from the end of the handle to the sleeve, and from his right hand to it: his hands run along the stick. */
   readonly long:number
   private held=0
+  /** 1, or twice as wide once the broad sleeve is on. */
+  size=1
+  private readonly sleeve:T.Object3D
+  private readonly arm:T.Object3D
   constructor(yard:Yard,readonly who:Mate,readonly i:0|1) {
     const {root}=this.tool, stick=i?1.27:.34
     root.name='Roller of '+who.hero.who
     for(const o of [...root.children])o.position.z+=stick
+    this.sleeve=root.children.find(o=>!(o instanceof T.Mesh))!
+    // The arm that reaches round the end of the broad sleeve.
+    const reach=new Make(yard.shelf);reach.pipe('metal',.007,[[.15,0,.28+stick],[.272,0,.29+stick],[.272,0,.36+stick],[.225,0,.38+stick]],0xc9d2d8,20)
+    this.arm=empty('Arm of the broad sleeve',root,0,0,0);reach.done('Arm',this.arm);this.arm.visible=false
     const s=new Make(yard.shelf);s.bar('planks',.014,[0,0,-.10],[0,0,stick-.06],0xc9a06a,.014,10);s.done('Stick',root)
     this.long=this.held=.38+stick
     this.wet=new T.Mesh(new T.CylinderGeometry(.0450,.0450,.226,20).rotateZ(Math.PI/2),new T.MeshStandardMaterial({color:0xffffff,roughness:.16}))
     this.wet.name='Wet sleeve';this.wet.position.z=.38+stick;this.wet.visible=false;root.add(this.wet)
     yard.hut.top.add(root)
   }
+  /** The other sleeve goes on. u: how far, 0 to 1. */
+  dress(u:number) {
+    const k=1+(broad-1)*u
+    this.size=u>=1?broad:1;this.sleeve.scale.x=this.wet.scale.x=k;this.arm.visible=u>.5
+  }
   dip(colour:number) {this.wet.material.color.set(colour);this.wet.visible=true}
   /** Before a wall: which bands are his, and how long each of them takes. */
   face(wall:Wall) {
-    const {i}=this, mine=this.bands=bandsOf(wall,i), his=i?bandsOf(wall,0):mine, gaps=(b:readonly Band[])=>b.reduce((s,band,k)=>s+(k?Math.max(across,(band.x-b[k-1].x)/2.4):0),0)
-    const first=(whole-gaps(his))/his.length
+    const {i,size}=this, mine=this.bands=bandsOf(wall,i,size), his=i?bandsOf(wall,0,size):mine, gaps=(b:readonly Band[])=>b.reduce((s,band,k)=>s+(k?Math.max(across,(band.x-b[k-1].x)/2.4):0),0)
+    // Their hands go no faster with the broad sleeve: there are only half as many bands to roll.
+    const secs=size>1?whole/size+.6:whole, first=(secs-gaps(his))/his.length
     this.wall=wall;this.late=i?first+across:0
-    this.secs=i?(whole-this.late-gaps(mine))/mine.length:first
+    this.secs=i?(secs-this.late-gaps(mine))/mine.length:first
     this.now=0;this.up=1;this.u=0;this.over=true;this.want=0;this.turned=9;this.fresh=true;this.came=false
     this.x=mine[0].x;this.y=this.end(0)
   }
@@ -114,7 +130,7 @@ class Roller {
     if(this.late>0){this.late-=dt*hold;return 0}
     const y0=this.y
     if(this.over) {
-      const to=this.end(0), dx=band.x-this.x, far=Math.abs(dx), go=dt*hold*Math.max(2.4,far>.3?2.4:.215/across)
+      const to=this.end(0), dx=band.x-this.x, far=Math.abs(dx), go=dt*hold*Math.max(2.4,far>.3*this.size?2.4:(roller-.02)*this.size/across)
       this.x+=clamp(dx,-go,go);this.y+=clamp(to-this.y,-go*1.6,go*1.6)
       if(Math.abs(band.x-this.x)<1e-3&&Math.abs(to-this.y)<1e-3){this.over=false;this.u=0;this.fresh=true}
       return 0
@@ -139,14 +155,14 @@ class Roller {
     if(!wall||this.over&&Math.abs((this.band?.x??x)-x)>.02)return .10
     if(!this.wood)return .17
     // White frames stand out before the boards round the door and the window.
-    return wall.side===3&&[-.1,0,.1].some(dx=>frames.some(([l,r,b,t])=>x+dx>l&&x+dx<r&&y>b&&y<t))?.076:.045
+    return wall.side===3&&(this.size>1?[-.2,-.1,0,.1,.2]:[-.1,0,.1]).some(dx=>frames.some(([l,r,b,t])=>x+dx>l&&x+dx<r&&y>b&&y<t))?.076:.045
   }
   /** Lays the paint where it is now, in the hut's frame: as wide as the sleeve, a little ragged at its two edges. */
   lay(yard:Yard,coat:Coat,wet:WetFront,dt:number,colour:T.Color) {
     const wall=this.wall!
     wet.roll(this.i,yard.hut.on(wall,this.x,this.y,0,v));n.set(Math.sin(wall.yaw),0,Math.cos(wall.yaw))
     this.brush.round=8;this.brush.hard=.84
-    pad(this.brush,v,n,Y,.125,.05,.10)
+    pad(this.brush,v,n,Y,.125*this.size,.05,.10)
     if(this.fresh){lift(this.brush);this.fresh=false}
     coat.stroke(this.brush,dt,{paint:[colour.r,colour.g,colour.b,30],take:[40,0,0,0]},wall.side)
   }
@@ -157,7 +173,7 @@ class Roller {
     for(let k=0;k<bands.length;k++) {
       if(!bands[k].done)continue
       const from=k;while(bands[k+1]?.done)k++
-      const half=(bands[k].x-bands[from].x+roller)/2-.012, tall=(high-low)/2
+      const half=(bands[k].x-bands[from].x+roller*this.size)/2-.012, tall=(high-low)/2
       yard.hut.on(wall,(bands[k].x+bands[from].x)/2,(high+low)/2,0,v)
       patch.round=12;patch.hard=1-.02/Math.max(half,tall)
       coat.stroke(lift(pad(patch,v,n,Y,half,tall,.10)),1,{paint:[colour.r,colour.g,colour.b,more]},wall.side)
@@ -255,7 +271,7 @@ export class PaintStep implements Step {
   private get wall() {return this.y.hut.walls[order[Math.min(3,this.now)]]}
   enter(jumped:boolean) {
     const {y}=this
-    this.now=0;this.picked=this.plopped=false;this.moved=0;this.soak=9;this.owed.fill(0);this.wet.clear();this.ready();this.go('pick')
+    this.now=0;this.picked=this.plopped=this.broadened=false;for(const r of this.rollers)r.dress(0);this.wet.uniforms.wetHalf.value=roller/2-.004;this.moved=0;this.soak=9;this.owed.fill(0);this.wet.clear();this.ready();this.go('pick')
     if(jumped){for(const i of [0,1] as const){const p=y.hut.at(potX[this.colour]+spots[i].x,0,potZ+spots[i].z,v);(i?y.joi:y.aron).place(p.x,p.y,p.z,spots[i].yaw)}}
     y.ask('litur','steer')
   }
@@ -325,12 +341,16 @@ export class PaintStep implements Step {
         this.act(i,dt,power)
       }
       if((this.beat=(this.beat+1)%3)===0&&this.stage!=='go')for(const r of rollers)r.keep(y,coat,this.tint)
-      if(this.stage==='go'&&(there&&this.at>(this.now?2.6:0)||this.at>5)){this.go('paint');y.ask('mala');if(this.now===2)this.tidy()}
+      if(this.stage==='go'&&(there&&this.at>(this.now?1.9:0)||this.at>5)){this.go('paint');y.ask('mala');if(this.now===1){this.wet.clear();this.wet.uniforms.wetHalf.value=roller*rollers[0].size/2-.004}if(this.now===2)this.tidy()}
       else if(this.stage==='paint'&&!rollers[0].todo&&!rollers[1].todo){this.go('rest');y.noise?.done()}
       else if(this.stage==='rest') {
         // What the rollers left at the very edge fills in.
         if(this.at<.7)this.fill(wall,4*dt)
-        if(this.at>=1.5){this.owed[wall.side]=1;if(this.now<3)this.next(this.now+1);else{this.owed.fill(1);this.go('end');y.rest()}}
+        // The first wall is done. Now they know how, and put the broad sleeves on.
+        if(!this.now&&this.at>.75) {
+          if(!this.broadened){this.broadened=true;y.noise?.plop()}
+          for(const r of rollers)r.dress(smooth(this.at,.75+.12*r.i,1.05+.12*r.i))        }
+        if(this.at>=(this.now?1:1.5)){this.owed[wall.side]=1;if(this.now<3)this.next(this.now+1);else{this.owed.fill(1);this.go('end');y.rest()}}
       }
     } else for(const i of [0,1] as const) {
       // Put down on the floor before the last wall.
@@ -355,6 +375,7 @@ export class PaintStep implements Step {
   /** Seconds since Aron Máni's roller left the pot. */
   private soak=9
   private plopped=false
+  private broadened=false
   /** Grandfather's roller over the pot, or in it: the stick leads low before his chest and out past his shoulder, before nobody's face. */
   private his(down:number,dt:number) {
     const {rollers}=this, pot=potX[this.colour]

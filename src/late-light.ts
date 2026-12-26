@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { activeGraphics } from './graphics'
 import { halves } from './light-formats'
+import { forMap, linkAhead } from './link-ahead'
 
 // Sparks and air, smoke and fire: things that fly on their own. The world's
 // picture is gathered along the way the road runs past the lens while the
@@ -120,16 +121,14 @@ export function withTheWorld(root: T.Object3D, late = apart) {
   if (!late) return root
   return Object.create(root, { traverse: { value: (see: (o: T.Object3D) => void) => root.traverse(o => { if (!all.has(o as T.Mesh)) see(o) }) } }) as T.Object3D
 }
-/** Link what of a tree is laid over the world, for the picture it goes into: one without lamps, fog or a curve of the display. */
+/** Link what of a tree is laid over the world, for the picture it goes into: one without lamps, fog or a curve of the display. Says whether it went. */
 export function linkLate(r: T.WebGLRenderer, camera: T.Camera, root: T.Object3D, late = apart) {
-  if (!late) return
-  const list = new T.Scene(), before = r.getRenderTarget()
+  if (!late) return true
+  const list = new T.Scene()
   root.traverse(o => { if (all.has(o as T.Mesh)) list.children.push(o) })
-  if (!list.children.length) return
-  r.setRenderTarget(plain)
-  try { r.compile(list, camera) } finally { r.setRenderTarget(before) }
+  let went = true
+  return !list.children.length || forMap(r, () => { went = linkAhead(r, list, camera) }) && went
 }
-const plain = new T.WebGLRenderTarget(1, 1, { depthBuffer: false })
 
 // The valleys of other courses wait in the background, some of them in mid splash.
 function shown(mesh: T.Mesh) {

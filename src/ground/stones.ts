@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { slowNoise } from './noise'
 import { groundMeans } from './means'
 import { lightsWithSunHere } from './sun-here'
@@ -10,16 +11,23 @@ import type { Track } from '../types'
 // Loose stones round each lens, 2 to 9 cm. Nothing is stored: a stone is its row along the lap
 // and its number in the row, so it is always the same stone, in every lens and after a reset.
 const rowsAhead = 150, rowsBehind = 24, perRow = 84, rowStep = .3
+/** The largest stone has faded away this many metres from the lens (size and away below). */
+export const lastStone = 41
+/** Rows that are looked at together, how far one of their stones can lie from the middle of the road beside its half width, and above or below it. */
+const handful = 5, verge = 2.1, deep = .5
+const clip = new THREE.Matrix4(), lensView = new THREE.Frustum(), corners = [0, 1, 2, 3].map(() => new THREE.Vector3())
 
 export function looseStones(track: Track, wet = false, spine: Spine = roadSpine(track)) {
-  const shape = new THREE.IcosahedronGeometry(1, 0)
+  // Twelve corners, each worked out once. Its faces look flat because the light asks for their own slope.
+  const shape = mergeVertices(new THREE.IcosahedronGeometry(1, 0).deleteAttribute('normal').deleteAttribute('uv'))
   const geometry = new THREE.InstancedBufferGeometry()
   geometry.setAttribute('position', shape.getAttribute('position'))
-  geometry.setAttribute('normal', shape.getAttribute('normal'))
+  geometry.setAttribute('normal', shape.getAttribute('position'))   // a ball of one metre: each corner points outwards
+  geometry.setIndex(shape.index)
   geometry.instanceCount = (rowsAhead + rowsBehind) * perRow
   const material = new THREE.MeshStandardMaterial({roughness: .82, metalness: 0, flatShading: true})
   const at = {value: 0}
-  material.customProgramCacheKey = () => 'loose-stones-6' + (wet ? '-rain' : '')
+  material.customProgramCacheKey = () => 'loose-stones-7' + (wet ? '-rain' : '')
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, groundUniforms, {spine: {value: spine.map}, spineCount: {value: spine.count}, lap: {value: track.length},
       slowNoise: {value: slowNoise()}, firstRow: at})
@@ -72,6 +80,11 @@ export function looseStones(track: Track, wet = false, spine: Spine = roadSpine(
         centre.y += plan.height * (1. - seated) - fall + size * mix(.18, -.12, seated);
         float away = distance(cameraPosition, centre), solid = size;
         size *= step(seed.z, keep) * smoothstep(1., .72, away / (620. * size + 5.));
+        vec3 transformed = centre;
+        stoneTop = 0.;
+        stoneAt = stoneTint = vec3(0.);
+        // Two of three lie under the fines or too far off. They end here, in a point.
+        if (size > 0.) {
         // A chip of basalt, no two alike: a rough lump with three flat breaks.
         vec4 rough = stoneHash(vec2(dot(position, vec3(7.3,3.1,5.7)) * 9.7 + 40., number + row * .37));
         vec3 p = position * (.80 + .45 * rough.x);
@@ -83,12 +96,13 @@ export function looseStones(track: Track, wet = false, spine: Spine = roadSpine(
         p *= vec3(1.08, .60 + .25 * more.y, .66 + .35 * more.z);
         float a = more.w * 6.2832, ca = cos(a), sa = sin(a);
         p = vec3(ca * p.x + sa * p.z, p.y + p.x * (rough.y - .5) * .3, -sa * p.x + ca * p.z);
-        vec3 transformed = centre + p * size;
+        transformed = centre + p * size;
         stoneTop = p.y;
         stoneAt = p * solid * 11. + vec3(more.xz, seed.w).xzy * 7.;   // where in the cliff it broke loose, enlarged so that the grain shows
         float pick = more.y * 5.;
         stoneTint = pick < 3. ? vec3(.205,.182,.162) : pick < 4.25 ? vec3(.300,.268,.232) : pick < 4.75 ? vec3(.105,.098,.092) : vec3(.210,.107,.073);
         stoneTint *= .78 + .44 * seed.w;
+        }
       `)
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', () => '#include <common>\nvarying vec3 stoneTint, stoneAt;\nvarying float stoneTop;\n' + (wet ? '#define RAIN\n' : '') + groundGLSL + groundMeans)
@@ -134,18 +148,45 @@ export function looseStones(track: Track, wet = false, spine: Spine = roadSpine(
   const mesh = new THREE.Mesh(geometry, material)
   mesh.name = 'Loose stones round the lens'
   mesh.frustumCulled = false
-  const all = geometry.instanceCount
+  // The shadow map's own draw knows nothing of where a stone lies: all of them fell on the middle of the valley, 292,000 triangles a map.
+  material.userData.castShadow = false
+  const all = geometry.instanceCount / perRow, spots = spine.map.image.data as Float32Array
+  // The piece of road under a handful of rows, from bank to bank: is any of it within reach and in the picture?
+  const reaches = (from: number, to: number, e: ArrayLike<number>) => {
+    const { count } = spine, lap = from * rowStep / track.length, first = Math.floor((lap - Math.floor(lap)) * count), over = Math.ceil((to - from) * rowStep / track.length * count) + 1
+    let least = Infinity
+    for (let k = 0; k < 2; k++) {
+      const i = (first + k * over) % count, at = 4 * i, wide = spots[4 * (count + i) + 1] + verge, x = Math.cos(spots[at + 3]) * wide, z = -Math.sin(spots[at + 3]) * wide
+      corners[2 * k].set(spots[at] - x, spots[at + 1], spots[at + 2] - z)
+      corners[2 * k + 1].set(spots[at] + x, spots[at + 1], spots[at + 2] + z)
+      const along = Math.max(-1, Math.min(1, ((e[12] - spots[at]) * x + (e[14] - spots[at + 2]) * z) / (wide * wide)))
+      least = Math.min(least, Math.hypot(spots[at] + along * x - e[12], spots[at + 1] - e[13], spots[at + 2] + along * z - e[14]))
+    }
+    if (least > lastStone + deep) return false
+    return lensView.planes.every(plane => corners.some(corner => plane.distanceToPoint(corner) > -deep))
+  }
   mesh.onBeforeRender = (renderer, _scene, camera) => {
     // Paint, mirrors and other small pictures do without them.
     const target = renderer.getRenderTarget()
-    geometry.instanceCount = target && target.width < 700 ? 0 : all
-    if (!geometry.instanceCount) return
+    geometry.instanceCount = 0
+    if (target && target.width < 700) return
     const e = camera.matrixWorld.elements
     const {distance} = spine.nearest(e[12], e[14])
     // Rows run up the lap; look back means the longer reach goes the other way.
     const ahead = track.at(distance).right, forward = -e[8] * ahead.z + e[10] * ahead.x
     const rows = Math.floor(track.length / rowStep)
-    at.value = ((Math.floor(distance / rowStep) - (forward > 0 ? rowsBehind : rowsAhead)) % rows + rows) % rows
+    const start = Math.floor(distance / rowStep) - (forward > 0 ? rowsBehind : rowsAhead)
+    // Only from the first row this lens can see to the last. The others are behind it, beside it or too far off.
+    lensView.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem)
+    let first = all, last = 0
+    for (let row = 0; row < all; row += handful) {
+      if (!reaches(start + row, start + row + handful, e)) continue
+      first = Math.min(first, row)
+      last = Math.min(all, row + handful)
+    }
+    if (last <= first) return
+    geometry.instanceCount = (last - first) * perRow
+    at.value = ((start + first) % rows + rows) % rows
   }
   return mesh
 }

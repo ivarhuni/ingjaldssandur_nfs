@@ -1,3 +1,4 @@
+import { begun as inSlices, finished } from './ahead'
 import { whenIdle } from './idle-work'
 import { Pen } from './item-sound-bank'
 import { advance, drain, type Steps } from './steps'
@@ -73,11 +74,17 @@ export class StripBank<N extends string> {
   private make(name:N, take:number, budgetMs = Infinity) {
     const key = name + take, known = this.made.get(key)
     if (known) return known
-    const begun = this.drawing?.key === key ? this.drawing : {key, steps:stripSteps(this.family[name], 1 + this.names.indexOf(name) * 6007, take)}
-    const step = advance(begun.steps, budgetMs)
-    if (!step.done) { this.drawing = begun; return }
-    if (this.drawing === begun) this.drawing = undefined
-    const {left, right} = step.value, buffer = this.ctx.createBuffer(2, left.length, stripRate)
+    const anew = () => stripSteps(this.family[name], 1 + this.names.indexOf(name) * 6007, take), begun = this.drawing?.key === key ? this.drawing.steps : undefined
+    let pair:Pair
+    // One that throws is no longer there to be finished.
+    if (begun) this.drawing = undefined
+    if (budgetMs === Infinity) pair = finished(begun, anew, 'sound ' + key)
+    else {
+      const steps = begun ?? inSlices('sounds', anew()), step = advance(steps, budgetMs)
+      if (!step.done) { this.drawing = {key, steps}; return }
+      pair = step.value
+    }
+    const {left, right} = pair, buffer = this.ctx.createBuffer(2, left.length, stripRate)
     buffer.copyToChannel(left, 0)
     buffer.copyToChannel(right, 1)
     this.made.set(key, buffer)

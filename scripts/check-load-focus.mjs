@@ -106,8 +106,17 @@ await checkRenderer('load-focus',async({page,action,click,screen})=>{
     console.log(code,'arrived on',state.arrived+', final screen',state.final)
     assert.equal(state.arrived,'loading',code+' must arrive during loading')
     assert.equal(state.final,'race',code+' during loading must not leave the race')
+    // The mouse pointer leaves the race when it lies still, and is there again
+    // on the pause page (pointer-rest.ts).
+    const pointer=()=>page.evaluate(()=>getComputedStyle(document.elementFromPoint(400,300)).cursor)
+    await page.mouse.move(380,300)
+    await page.mouse.move(400,300)
+    assert.notEqual(await pointer(),'none','a pointer that moves must be seen in the race')
+    await page.waitForTimeout(2300)
+    assert.equal(await pointer(),'none','a pointer that lies still must leave the race')
     await page.keyboard.press('Escape')
     await screen('pause')
+    assert.notEqual(await pointer(),'none','the pointer must be seen on the pause page')
     await click('home')
     if(await action('abandon').count()) await click('abandon')
     await screen('home')

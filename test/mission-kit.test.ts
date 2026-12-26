@@ -45,6 +45,23 @@ test('what burns beside them goes on burning after the mission has stopped',()=>
   for(let i=0;i<5;i++)kit.frame(.1,none)
   assert.ok(Math.abs(burnt-.5)<1e-9)
 })
+test('a mission that gives W to the boy whoever was chosen first has him under W on the blanket too, and with pads each keeps his own',()=>{
+  const {ctx}=bare(), none={throttle:0,brake:0,steer:0,clutch:0,boost:false,handbrake:false,shiftUp:false,shiftDown:false,reset:false,item:false}
+  let seat:'driver'|'helper'|undefined='driver', driver:'aron'|'joi'='joi'
+  // W is down. Jói was chosen first, so the game says that he is the one who holds it.
+  Object.assign(ctx,{wasd:()=>seat,driverHero:()=>driver,heroPedals:()=>({aron:0,joi:1})})
+  const kit=missionKit(ctx), got:unknown[]=[], party={on:true,lead:undefined as string|undefined,frame:(_:number,press:unknown)=>{got.push(press)},view:(v:unknown)=>v}
+  Object.assign(kit,{party});Object.assign(kit.house,{pair:true})
+  const press=()=>{kit.frame(.1,none);return [got.at(-1),party.lead]}
+  assert.deepEqual(press(),[{aron:false,joi:true},'joi'],'another mission')
+  kit.wasd='aron'
+  assert.deepEqual(press(),[{aron:true,joi:false},'aron'])
+  // Swapped before this mission: W belongs to the second seat, and it is Aron Máni who drives.
+  seat='helper';driver='aron'
+  assert.deepEqual(press(),[{aron:true,joi:false},'joi'])
+  seat=undefined;driver='joi'
+  assert.deepEqual(press(),[{aron:false,joi:true},'joi'],'pads')
+})
 test('without a picture everything a mission asks for happens at once',()=>{
   const {ctx,log}=bare(), kit=missionKit(ctx)
   assert.equal(missionKit(ctx),kit)

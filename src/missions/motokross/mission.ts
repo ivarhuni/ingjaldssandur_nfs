@@ -32,8 +32,10 @@ const right = new T.Vector3()
 /** What the engine is told. From eleven metres a second on it stays in one gear and hums within two and a half semitones, instead of howling up and down through every bend. */
 const revs = (vs: number) => Math.min(vs * 2.6, 24 + .45 * vs)
 
+/** The applause at the flag, before it settles. */
+const loud = 1.1
 /** A sound that goes on until it is stopped: what it is, how loud now, and how loud it was told to be last. */
-interface Bed { readonly cue: 'cheer' | 'wind', gain: number, told?: number, held: import('../../scene-sound').HeldCue | undefined }
+interface Bed { readonly cue: 'cheer' | 'wind', gain: number, told?: number, held: import('../../scene-sound').HeldCue | undefined, wait: number }
 export class Motocross implements MissionField {
   phase: MissionField['phase'] = 'intro'
   readonly parts = laps
@@ -117,7 +119,7 @@ export class Motocross implements MissionField {
     const yaw = Math.atan2(-s.fx, s.fz)
     // They stand there already: nobody falls out of the sky where no bike is.
     const floor = (right: number) => { const x = s.x + Math.cos(yaw) * right, z = s.z + Math.sin(yaw) * right; return { x, y: this.ctx.ground(x, z), z } }
-    this.frame.win({ summary: card.title(), at: { x: s.x, z: s.z, yaw }, from: { aron: floor(-.52), joi: floor(.62) }, who: ['halli', 'gauja', 'gummi'] })
+    this.frame.win({ summary: card.title(), at: { x: s.x, z: s.z, yaw }, from: { aron: floor(-.52), joi: floor(.62) }, who: ['halli', 'gauja', 'gummi'], crowd: true })
     setTimeout(() => { this.phase = 'done' })
   }
 
@@ -235,6 +237,7 @@ export class Motocross implements MissionField {
     const { hero } = this.world.pack
     this.place = hero.place
     this.beat = 'flag'
+    this.frame.won?.()
     this.clock = 0
     this.frame.guide.clear()
     this.world.crowd.excite(hero.at.x, hero.at.z, 1)
@@ -273,16 +276,25 @@ export class Motocross implements MissionField {
 
   private air?: { readonly people: Bed, readonly hill: Bed }
   private paged = 0
+  private since = 0
   /** The engines are off, and nobody goes home yet: the crowd claps on in its mittens and the wind goes over the hill, on the page too, a little while. */
   private after(dt: number) {
     const { ctx, frame } = this, page = !!frame.party?.done, phase = frame.party?.play.phase
     this.paged = page ? this.paged + dt : 0
-    const air = this.air ??= { people: { cue: 'cheer', gain: 0, held: undefined }, hill: { cue: 'wind', gain: 0, held: undefined } }
+    this.since += dt
+    // They begin loud, as one does for a winner, and it is the same hands that go on: never a second applause over the first.
+    const air = this.air ??= { people: { cue: 'cheer', gain: loud, held: undefined, wait: 0 }, hill: { cue: 'wind', gain: 0, held: undefined, wait: 0 } }
     // In the one second in which nobody knows whether they are still in there, nobody claps either.
-    const people = phase === 'still' ? 0 : page ? .34 * (1 - clamp((this.paged - 7) / 9)) : phase === 'up' ? .5 : phase === 'great' || phase === 'fall' ? .16 : .3
+    const people = phase === 'still' ? 0 : this.since < 1.7 ? loud : page ? .34 * (1 - clamp((this.paged - 7) / 9)) : phase === 'up' ? .5 : phase === 'great' || phase === 'fall' ? .16 : .3
     const hill = phase === 'still' ? .25 : page ? .85 * (1 - clamp((this.paged - 20) / 14)) : .6
     for (const [bed, want] of [[air.people, people], [air.hill, hill]] as const) {
-      bed.held ??= want ? ctx.sceneCue?.(bed.cue, { gain: .01, hold: true }) : undefined
+      // The same sound asked for within .12 s is one sound: whoever asks with every picture is refused for ever.
+      if (!bed.held && want && (bed.wait -= dt) <= 0) {
+        bed.wait = .25
+        const held = bed.held = ctx.sceneCue?.(bed.cue, { gain: bed.told = Math.max(.01, bed.gain), hold: true })
+        // Whatever ended it, a hidden window or the sound turned off: it is asked for again when it may be heard again.
+        void held?.done.then(() => { if (bed.held === held) bed.held = bed.told = undefined })
+      }
       bed.gain = ease(bed.gain, want, want < bed.gain && phase === 'still' ? 14 : 2.5, dt)
       if (Math.abs(bed.gain - (bed.told ?? 0)) > .004) bed.held?.move({ gain: bed.told = bed.gain })
     }

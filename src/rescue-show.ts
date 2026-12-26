@@ -47,8 +47,8 @@ interface Land {ground(x:number,z:number):number, surface(x:number,z:number):num
 export function rescueLand(track:FieldContext['track'],ground:(x:number,z:number)=>number):Land {
   const land=landAt(track)
   return {ground,surface(x,z) {
-    const y=ground(x,z), river=land.river(x,z)
-    return Math.max(y,river.distance<=river.width+.5?river.y:-9,y<=.05?0:-9)
+    const y=ground(x,z)
+    return Math.max(y,land.waterAt(x,z,y)??-9,y<=.05?0:-9)
   }}
 }
 

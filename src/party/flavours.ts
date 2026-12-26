@@ -41,6 +41,8 @@ export interface Flavour {
   readonly parked?:boolean
   /** The ways of the lens at the top of the third throw that suit it (src/party/lens.ts). */
   readonly ways?:readonly number[]
+  /** How far the lens goes to the right of them on the third throw, radians: what they have made lies beside them below, and not behind them. */
+  readonly aside?:number
 }
 export const flavours:Readonly<Record<MissionGroup,Flavour>>={
   sea:{wipes:['wave','bubbles'],crew:['betty','siggi','halli','gudni','mundi'],yarns:[0xe9e3d4,0x1d4f7c,0x5fa9cc,0x0f3352,0x1d4f7c],emblem:'fish',heap:'sea',carry:'umbrellas',guests:['catfish','tyres'],miss:'party-miss-betty',suit:'rubbish',enamel:0x0a5f8c,ribbon:[0x0b3c66,0x5fd7ee]},
@@ -61,6 +63,10 @@ export const special:Readonly<Record<string,Partial<Flavour>>>={
   // Where it was washed there is soap.
   'thvottur-fjos':{heap:'foam'},
   'thvottur-brekka':{heap:'foam'},
+  // The one good heap that was left over, and the two colours that were his and his all the way.
+  moka:{heap:'dung',guests:['ewe'],yarns:[0xeae2d0,0x2f66c4,0xc8321f,0x24324a,0x2f66c4],
+    // The home field is in flower because of them, and up there it is seen whole.
+    ways:[1],aside:.42},
   vindkarlinn:{heap:'windman',guests:['windman','barrow']},
   // The northern lights stand behind them there, and the lens never looks down into the dark.
   jolakafbatur:{ways:[0,1]},
@@ -90,6 +96,8 @@ export interface Win {
   readonly machine?:T.Object3D
   /** It begins with a dissolve here too, whatever the mission's group does: the ending stands far from the blanket, or something is between them. */
   readonly dissolve?:boolean
+  /** The mission has a crowd of its own there that begins to clap now and goes on: the celebration brings no applause. */
+  readonly crowd?:true
   /** Neighbours of this mission's own. */
   readonly who?:readonly CastId[]
   /** The enamel, the ribbon and the picture of its medal. */

@@ -54,14 +54,14 @@ function toLane(track: Track) {
   }
 }
 function plant(track: Track) {
-  const lane = toLane(track), land = terrainFor(track), river = land.streams[0]?.width ?? 5, list: Tree[] = []
+  const lane = toLane(track), land = terrainFor(track), list: Tree[] = []
   for (const [g, [kind, lat, lon, count, along, across, way, size]] of groves.entries()) {
     const x = (lon - track.lon) * 45400, z = (track.lat - lat) * 111500, c = Math.cos(way), s = Math.sin(way), [foot, high] = trees[kind]!
     for (let k = 0; k < count; k++) {
       const u = ((k + .5) / count - .5) * along, wild = kind === 'birch', a = wild ? u + 2.4 * Math.sin(k * 4.7 + g) : u + .4 * Math.sin(k * 5.1), b = (wild ? across : across * .5) * (((k * .618 + .3) % 1) - .5)
       const px = x + a * c - b * s, pz = z + a * s + b * c
       // A tree keeps out of the way of cars that have left the road.
-      if (land.nearbyRoad(px, pz) < 13 || land.nearbyRiver(px, pz) < river + 3 || lane(px, pz) < 5) continue
+      if (land.nearbyRoad(px, pz) < 13 || land.nearbyBank(px, pz) < 3 || lane(px, pz) < 5) continue
       const tall = size * (.72 + .5 * ((k * .5698 + .2) % 1))
       list.push({ kind, x: px, z: pz, lot: .04 + .92 * ((k * .7548 + g * .31) % 1), size: tall, foot: foot * tall, high: high * tall })
     }

@@ -20,6 +20,7 @@ import { lampMap, lampUniforms, nightShare, paintedGLSL } from './lamp-light'
 import { skyDirection, type SkyLight } from './sky'
 import { surfaceTexture } from './surface-noise'
 import { Shrubs } from './shrubs'
+import { send } from './planting'
 import { terrainFor } from './terrain-height'
 import type { Track, VehicleModel } from './types'
 // Installs the direction-aware fog chunks.
@@ -618,6 +619,13 @@ export class Meadow {
     return y
   }
 
+  /** Hands the programs of its maps to the driver, while the scene links. */
+  link(renderer: T.WebGLRenderer) {
+    this.plans[0]?.link(renderer, this.tracks)
+    this.wide[0]?.link(renderer)
+    this.trodden.link(renderer)
+  }
+
   /** Before a picture: the map round this lens and the squares it can see. rows is the height of the picture in pixels. */
   prepare(renderer: T.WebGLRenderer, camera: T.PerspectiveCamera, seat: 0 | 1 = 0, rows = renderer.getDrawingBufferSize(buffer).y) {
     camera.updateMatrixWorld()
@@ -657,7 +665,8 @@ export class Meadow {
     this.sown = true
     for (const [level, { ring, geometry, corner, mesh }] of this.fields.entries()) {
       const { tile, cells, fade } = ring, reach = fade[3], at = corner.array as Float32Array
-      let n = 0
+      // Only what differs from the last picture goes to the card.
+      let n = 0, from = Infinity, to = 0
       for (let j = Math.floor((eye.z - reach) / tile); j * tile < eye.z + reach; j++) for (let i = Math.floor((eye.x - reach) / tile); i * tile < eye.x + reach; i++) {
         const x = i * tile, z = j * tile
         const dx = Math.max(x - eye.x, eye.x - x - tile, 0), dz = Math.max(z - eye.z, eye.z - z - tile, 0)
@@ -671,15 +680,16 @@ export class Meadow {
         box.min.set(x - .6, y - slope - .3, z - .6)
         box.max.set(x + tile + .6, y + slope + .7, z + tile + .6)
         if (!frustum.intersectsBox(box) || n === room) continue
-        at[3 * n] = i * cells
-        at[3 * n + 1] = j * cells
-        at[3 * n + 2] = ring.far ? 0 : this.company(x, z, tile)
-        n++
+        const k = 3 * n++, a = i * cells, b = j * cells, near = ring.far ? 0 : this.company(x, z, tile)
+        if (at[k] === a && at[k + 1] === b && at[k + 2] === near) continue
+        at[k] = a
+        at[k + 1] = b
+        at[k + 2] = near
+        from = Math.min(from, k)
+        to = k + 3
       }
       geometry.instanceCount = n
-      corner.clearUpdateRanges()
-      corner.addUpdateRange(0, 3 * n)
-      corner.needsUpdate = true
+      if (to) send(corner, from, to)
       const thin = rush * (ring.rush ?? 0)
       ;(mesh.material as T.ShaderMaterial).uniforms.sowing.value.y = ring.width * (1 + .62 * thin)
       geometry.setDrawRange(0, Math.round(this.density * (1 - thin) * cells * cells) * (ring.levels.length * 2 - 1) * 3)

@@ -1,5 +1,6 @@
 import type { FieldContext } from './field'
 import type { NeonPlace } from './neon-save'
+import { standingsWait } from './cup-day'
 import { write } from './party/album'
 import type { FamilyField } from './saga'
 import { installSagaSteps, type SagaEvent, type SagaStep } from './saga-chapters'
@@ -102,6 +103,8 @@ type StorageSlot=Pick<Storage,'getItem'|'setItem'>
 const driveKey='sandur.story.events.v1'
 export class SagaBook {
   private readonly done=new Set<SagaEvent>()
+  /** Races of the Cup whose standings found no room. Written down alone they would shut the next ones out of the Cup when the game is opened anew. */
+  private readonly held=new Set<SagaEvent>()
   constructor(private readonly store:()=>StorageSlot=()=>localStorage) {
     try {
       const saved=JSON.parse(store().getItem(driveKey)??'[]')
@@ -113,7 +116,10 @@ export class SagaBook {
   finish(id:SagaEvent) {
     if(this.done.has(id))return
     this.done.add(id)
-    try {write(this.store(),driveKey,JSON.stringify(this.completed))} catch { /* Memory only. */ }
+    // After the last race the ladder has the result, and the standings have done their part.
+    if(id==='cup-3'||!standingsWait())this.held.clear()
+    else if(id==='cup-1'||id==='cup-2')this.held.add(id)
+    try {write(this.store(),driveKey,JSON.stringify(this.completed.filter(e=>!this.held.has(e))))} catch { /* Memory only. */ }
   }
 }
 

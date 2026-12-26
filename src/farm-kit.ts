@@ -1,4 +1,5 @@
 // Static model builder. All local coordinates are metres, with the front gable on +Z.
+import { aheadSteps } from './ahead'
 import { fastNormals } from './fast-normals'
 import * as T from 'three'
 import { makeBales } from './farm-bales'
@@ -237,7 +238,7 @@ export class FarmKit {
     for (const detail of this.details) root.add(detail)
     const color = new T.Color()
     for (const [shape, poses] of this.instances) {
-      if (shape === 'post') yield* timberSteps()
+      if (shape === 'post') yield* aheadSteps('prints', timberSteps(), 'print of the timber')
       const material = shape === 'halo' ? spill(this.glow) : shape === 'pane'
         ? new T.MeshBasicMaterial({toneMapped: false})
         : shape === 'post' ? new T.MeshLambertMaterial({map: fenceTimber(), vertexColors: true})

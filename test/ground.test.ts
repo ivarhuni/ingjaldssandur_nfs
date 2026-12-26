@@ -6,6 +6,7 @@ import { roadSpine } from '../src/ground/spine'
 import { looseStones } from '../src/ground/stones'
 import { carved, carvedBy } from '../src/ground/valley-relief'
 import { landReady } from '../src/ground/land'
+import { Shadows } from '../src/shadows'
 import { tracks, makeTrackFrame } from '../src/tracks'
 import type { Racer } from '../src/types'
 
@@ -91,13 +92,59 @@ test('the spine finds the road again', () => {
 })
 
 test('stones keep to the road of the lens and stay out of small pictures', () => {
-  const stones = looseStones(track), geometry = stones.geometry as T.InstancedBufferGeometry, lens = new T.PerspectiveCamera(), all = geometry.instanceCount
-  assert.ok(all > 10000)
+  const stones = looseStones(track), geometry = stones.geometry as T.InstancedBufferGeometry, lens = new T.PerspectiveCamera()
+  assert.ok(geometry.instanceCount > 10000)
   const draw = (width: number) => stones.onBeforeRender({getRenderTarget: () => ({width})} as unknown as T.WebGLRenderer, new T.Scene(), lens, geometry, stones.material as T.Material, new T.Group())
   draw(256)
   assert.equal(geometry.instanceCount, 0)
+  lens.position.copy(track.at(200).position).y += 1.5
+  lens.updateMatrixWorld()
   draw(3024)
-  assert.equal(geometry.instanceCount, all)
+  assert.ok(geometry.instanceCount > 0)
+  assert.equal(geometry.instanceCount % 84, 0, 'whole rows')
+})
+
+test('no stone falls on the shadow map, whose own draw knows nothing of where a stone lies', () => {
+  const root = new T.Group().add(looseStones(track))
+  Shadows.prepare(root)
+  assert.equal((root.children[0] as T.Mesh).castShadow, false)
+})
+
+test('every row of stones the lens can see is drawn, and a third of them rest', () => {
+  const stones = looseStones(track), geometry = stones.geometry as T.InstancedBufferGeometry, all = geometry.instanceCount / 84, rows = Math.floor(track.length / .3)
+  const shader = { vertexShader: T.ShaderLib.standard.vertexShader, fragmentShader: T.ShaderLib.standard.fragmentShader, uniforms: {} as Record<string, T.IUniform> }
+  ;(stones.material as T.Material).onBeforeCompile(shader as unknown as T.WebGLProgramParametersWithUniforms, {} as T.WebGLRenderer)
+  const renderer = {getRenderTarget: () => null} as unknown as T.WebGLRenderer, lens = new T.PerspectiveCamera(62, 1512 / 1964, .32, 4000)
+  const frustum = new T.Frustum(), at = makeTrackFrame(), there = makeTrackFrame(), stone = new T.Vector3()
+  let drawn = 0, looks = 0, seen = 0
+  // Along the road, back over the shoulder, out to the side, and from a high lens looking down. The lap's end lies among the stations.
+  for (const d of [3, track.length * .13, track.length * .37, track.length * .62, track.length * .88, track.length - 4]) for (const turn of [0, 1.2, Math.PI, -1.9]) for (const high of [1.1, 3.2, 14]) {
+    track.at(d, at)
+    lens.position.copy(at.position).addScaledVector(at.right, 2).setY(at.position.y + high)
+    lens.lookAt(stone.copy(lens.position).addScaledVector(at.forward, 10 * Math.cos(turn)).addScaledVector(at.right, 10 * Math.sin(turn)).setY(lens.position.y - high * .45))
+    lens.updateMatrixWorld()
+    frustum.setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(lens.projectionMatrix, lens.matrixWorldInverse))
+    stones.onBeforeRender(renderer, new T.Scene(), lens, geometry, stones.material as T.Material, new T.Group())
+    const count = geometry.instanceCount / 84, first = shader.uniforms.firstRow.value as number
+    drawn += count
+    looks++
+    const here = Math.floor(d / .3)
+    // The far end of what was ever laid: 45 m ahead, 7.2 m behind, whichever way the lens looks along the lap.
+    const ahead = Math.cos(turn) >= 0
+    for (let k = ahead ? -20 : -145; k < (ahead ? 145 : 20); k++) {
+      const row = ((here + k) % rows + rows) % rows
+      track.at((row + .5) * .3, there)
+      const half = track.width / 2 + 1.9
+      for (let side = -1; side <= 1; side += .125) {
+        stone.copy(there.position).addScaledVector(there.right, side * half)
+        if (stone.distanceTo(lens.position) > 40.6 || !frustum.containsPoint(stone)) continue
+        seen++
+        assert.ok(((row - first) % rows + rows) % rows < count, `row ${row} seen from ${d.toFixed(0)} m, turn ${turn}, ${high} m up: ${first} + ${count}`)
+      }
+    }
+  }
+  assert.ok(seen > 1000)
+  assert.ok(drawn / looks < .65 * all, 'on the average ' + (drawn / looks).toFixed(0) + ' rows of ' + all)
 })
 
 test('without its files the valley is the surveyed one', () => {

@@ -5,6 +5,7 @@ export const card: MissionCard = {
   id: 'lopapeysan',
   group: 'farm',
   order: 70,
+  parts: 4,
   title: () => tr('The wool sweater', 'Lopapeysan'),
   line: () => tr('We shear the ewe and knit a sweater', 'Við rýjum kindina og prjónum peysu'),
   site: 'Brekka',

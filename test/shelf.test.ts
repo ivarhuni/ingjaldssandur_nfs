@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import test, { type TestContext } from 'node:test'
 import { isIcelandic, setLanguage } from '../src/i18n'
 import type { Nav } from '../src/input'
 import { waiting, type MissionCard } from '../src/missions'
+import { MissionBook } from '../src/missions/save'
+import { men } from '../src/missions/vindkarlinn/play'
 import { neonHex, neonPlaces } from '../src/neon-save'
 import { sagaChapters, sagaMissions, sagaPath, storyIndexOf } from '../src/saga-chapters'
 import { offered, shelfCards, tallyOf, type ShelfState } from '../src/shelf/cards'
@@ -67,6 +69,31 @@ test('what waits or is missing is neither drawn nor counted',()=>{
   // One part of it is done: it goes on from there, and is not finished.
   const half=shelfCards(state({missions:[moka],book:{done:()=>false,part:id=>id==='moka'?1:0}})).find(c=>c.id==='moka')!
   assert.ok(half.resume&&!half.done)
+})
+
+test('a save that names a part the mission does not have promises nothing on the card',()=>{
+  const book=new MissionBook(()=>({getItem:()=>JSON.stringify({rows:Object.fromEntries(['thvottur-brekka','thvottur-fjos'].map(id=>[id,{part:8,best:123}]))}),setItem(){}}))
+  for(const id of ['thvottur-brekka','thvottur-fjos']) {
+    const card=shelfCards(state({book})).find(c=>c.id===id)!
+    assert.ok(card.done&&!card.resume,id)
+    const {parts}=built.find(c=>c.id===id)!
+    book.reach(id,parts!)
+    assert.ok(shelfCards(state({book})).find(c=>c.id===id)!.resume,'the last part of '+id)
+    book.reach(id,parts!+1)
+    assert.ok(!shelfCards(state({book})).find(c=>c.id===id)!.resume)
+  }
+  // The start asks with the same number. Every mission that says how far they came has it on its card, as it has it itself.
+  assert.match(readFileSync(new URL('../src/main.ts',import.meta.url),'utf8'),/missionBook\.part\(card\.id,card\.parts\)/)
+  const named:Record<string,number>={'men.length':men.length,'starts.length':4,laps:3}
+  let asked=0
+  for(const card of built)for(const name of ['mission.ts','play.ts']) {
+    const at=new URL(card.id+'/'+name,folder), text=existsSync(at)?readFileSync(at,'utf8'):''
+    if(!/get reached\(/.test(text))continue
+    const says=text.match(/readonly parts ?= ?([\w.]+)/)![1]
+    assert.equal(card.parts,named[says]??Number(says),card.id)
+    asked++
+  }
+  assert.equal(asked,9)
 })
 
 test('the counter counts each kind of adventure by its own save, the same on every shelf and at the top',()=>{

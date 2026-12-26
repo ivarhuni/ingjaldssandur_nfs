@@ -1,3 +1,4 @@
+import { aheadSteps } from './ahead'
 import * as THREE from 'three'
 import { approach, bridge, isDescent, runout } from './descent'
 import { openScenery } from './open-scenery'
@@ -13,6 +14,7 @@ import { saebolVergeMask } from './saebol-lanes'
 import type { terrainFor } from './terrain-height'
 import type { SkyLight } from './sky'
 import { drain, type Steps } from './steps'
+import { sheetReach } from './water/level'
 
 function generator(seed: number) {
   let state = seed | 1
@@ -56,7 +58,7 @@ export function* vergeSteps(land: ReturnType<typeof terrainFor>, time: THREE.Uni
   ],3))
   blade.setAttribute('uv',new THREE.Float32BufferAttribute([.5,0, 0,1, .5,1, 1,1],2))
   blade.setIndex([0,1,2, 0,2,3])
-  yield* sedgeSteps()
+  yield* aheadSteps('prints', sedgeSteps(), 'print of the sedge')
   const map = sedgeTexture()
   const mat = sedgeMaterial(track, time, light, map)
   const cast = sedgeShadows(mat,time)
@@ -167,7 +169,7 @@ export function* vergeSteps(land: ReturnType<typeof terrainFor>, time: THREE.Uni
   const disks = [{x:0, z:0, road2:0, dry2:0}, {x:0, z:0, road2:0, dry2:0}]
   const rows = 4
   const ahead = (rows - 1) * .5 * length / count
-  const wetMargin = Math.max(...land.streams.map(stream => stream.width)) + .5
+  const wetMargin = Math.max(...land.streams.flatMap(stream => stream.points.map(p => sheetReach(p.width ?? stream.width, p.turn)))) // the widest pool and its drowned bank
   const yaw = new THREE.Quaternion()
   const straw = new THREE.Color(0x74745b).multiply(grade)
   const green = new THREE.Color(0x58634f).multiply(grade)
@@ -314,10 +316,10 @@ export function* vergeSteps(land: ReturnType<typeof terrainFor>, time: THREE.Uni
   }
   finishPatch()
 
-  for (const { points, width } of land.streams) {
+  for (const { points, width: usual } of land.streams) {
     yield
     for (let i = 1; i < points.length; i++) {
-      const a = points[i-1], b = points[i]
+      const a = points[i-1], b = points[i], width = b.width ?? usual
       if (Math.hypot(b.x,b.z) > 1040) continue
       const dx = b.x - a.x, dz = b.z - a.z
       const distance = Math.hypot(dx,dz)

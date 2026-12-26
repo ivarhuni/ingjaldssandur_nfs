@@ -5,6 +5,7 @@ export const card: MissionCard = {
   id: 'thvottur-brekka',
   group: 'farm',
   order: 60,
+  parts: 5,
   title: () => tr('The big wash', 'Stóri þvotturinn'),
   line: () => tr('The whole family is coming, and Brekka is grey from the winter', 'Öll fjölskyldan er að koma og Brekka er grá eftir veturinn'),
   site: 'Brekka',

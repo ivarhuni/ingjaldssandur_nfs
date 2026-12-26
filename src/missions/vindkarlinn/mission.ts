@@ -15,9 +15,10 @@ import { Cloth } from './cloth'
 import { Lens } from './lens'
 import { lines } from './lines'
 import { facing, on, type Place } from './line'
-import { box, men, Play, start, stop, type Event } from './play'
+import { box, feast, men, Play, start, stop, type Event } from './play'
 import { WindSound } from './sound'
 import { Things } from './things'
+import { closing } from '../../closing'
 
 // „Við keyrum á vindkarlinn.“ Three wind men lie as heaps of cloth on their fans
 // in the mown meadow by the hall. Over the red plate, and one of them fills with
@@ -100,15 +101,17 @@ export class Vindkarl implements MissionField {
       from:{eye:from(near,.62,.7+.07*m.size),aim:()=>({x:m.x,y:base+.16*m.size,z:m.z}),fov:46},to:{eye:from(far,.3,1.1+.14*m.size),aim:()=>({x:m.x,y:base+.5*m.size,z:m.z}),fov:46}}
     this.kit.film([shot],{land:1.5})
   }
-  /** By the hall: all three wave. Four seconds, and nothing else moves. */
+  /** By the hall: all three wave. One look, and the blanket has them; the three wave on behind it. */
   private ending() {
     this.phase='outro'
+    // All three stand: whoever leaves while they wave has finished it.
+    this.kit.won(men.length)
     for(const a of this.play.actors)a.go('wave')
-    this.kit.film([{secs:2.8+4,join:2.8,from:{eye:still,aim:()=>this.last.aim,fov:this.last.fov},say:'vindkarl-3'}],{land:0,after:()=>this.won()})
+    this.kit.film([{secs:closing,join:1.2,from:{eye:still,aim:()=>this.last.aim,fov:this.last.fov},say:'vindkarl-3'}],{land:0,after:()=>this.won()})
   }
   private won() {
-    const {kit,car}=this,at=on(stop,5)
-    kit.win({summary:tr('Three wind men are waving','Þrír vindkarlar veifa'),score:men.length,machine:car.root,at:{x:at.x,z:at.z,yaw:stop.yaw}})
+    const {kit,car}=this
+    kit.win({summary:tr('Three wind men are waving','Þrír vindkarlar veifa'),score:men.length,machine:car.root,at:feast})
     this.phase='done'
   }
 

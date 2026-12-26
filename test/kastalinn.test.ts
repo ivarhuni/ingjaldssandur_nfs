@@ -35,16 +35,16 @@ function play(v: ReturnType<typeof visit>, hand: (t: number) => Drive, most = 90
 }
 test.beforeEach(() => { globalThis.localStorage = box() })
 
-test('whoever only holds W builds the whole hut in three to four and a half minutes', () => {
+test('whoever only holds W builds the whole hut in two and a half to three and a half minutes', () => {
   const v = visit(), { t, secs } = play(v, () => drive({ throttle: 1 }))
-  console.log('end:', secs[5].toFixed(1)); assert.ok(secs[5] > 9 && secs[5] < 12.5, 'the end takes ' + secs[5])
+  console.log('end:', secs[5].toFixed(1)); assert.ok(secs[5] > 1.6 && secs[5] <= 2, 'the end takes ' + secs[5])
   console.log('W alone:', secs.map(s => s.toFixed(1)).join(' '), 'whole', t.toFixed(1), 'lens moved at most', v.jump().toFixed(2), 'm a frame')
   assert.equal(v.ends.length, 1)
   assert.equal(v.mission.phase, 'done')
-  assert.ok(t > 180 && t < 270, 'it took ' + t)
+  assert.ok(t > 150 && t < 200, 'it took ' + t)
   const [saw, haul, build, paint, flag] = secs
   assert.ok(saw > 15 && saw < 30, 'saw ' + saw); assert.ok(haul > 30 && haul < 62, 'haul ' + haul)
-  assert.ok(build > 55 && build < 65, 'build ' + build); assert.ok(paint > 60 && paint < 80, 'paint ' + paint); assert.ok(flag > 5 && flag < 9, 'flag ' + flag)
+  assert.ok(build > 55 && build < 65, 'build ' + build); assert.ok(paint > 40 && paint < 58, 'paint ' + paint); assert.ok(flag > 5 && flag < 9, 'flag ' + flag)
   assert.equal(v.drawn(), Math.round(t / step), 'the picture is drawn once a frame')
   assert.deepEqual(v.said, [], 'nobody speaks without a picture: the kit has no voice here')
   assert.ok([0, 1, 2, 3].every(i => v.mission.paint.coat.share(i) > .9), 'all four walls are painted')
@@ -53,7 +53,7 @@ test('whoever only holds W builds the whole hut in three to four and a half minu
   assert.equal(v.sun.intensity, 3, 'the light of the valley is given back')
 })
 
-test('a wall is painted band by band in 14 to 18 seconds of W, and what is on it dries in five', () => {
+test('the first wall takes its time, the other three have the broad sleeve and half the bands, and what is on it dries in five', () => {
   const v = visit(), { paint, y } = v.mission, inside = paint as unknown as { stage: string, now: number, rollers: { bands: { x: number, parts: number[][], done: boolean }[] }[] }
   v.mission.skipTo(4)
   const secs = [0, 0, 0, 0], share = [0, 0, 0, 0], place = new T.Vector3(), order = [3, 0, 1, 2], wasWet = new Map<string, number>(), dried = new Set<string>()
@@ -71,8 +71,8 @@ test('a wall is painted band by band in 14 to 18 seconds of W, and what is on it
     }))
   }
   console.log('walls:', secs.map((s, i) => s.toFixed(1) + ' s ' + (share[i] * 100).toFixed(1) + ' %').join(', '))
-  for (const i of [0, 1, 2, 3]) { assert.ok(secs[i] >= 13.9 && secs[i] <= 18, 'wall ' + i + ' takes ' + secs[i]); assert.ok(share[i] >= .94, 'wall ' + i + ' has ' + share[i]) }
-  assert.ok(dried.size > 40)
+  for (const i of [0, 1, 2, 3]) { assert.ok(i ? secs[i] >= 6 && secs[i] <= 8.6 : secs[i] >= 12 && secs[i] <= 14.5, 'wall ' + i + ' takes ' + secs[i]); assert.ok(share[i] >= .94, 'wall ' + i + ' has ' + share[i]) }
+  assert.ok(dried.size > 26, dried.size + ' bands were seen to dry')
   v.mission.dispose()
 })
 
@@ -81,7 +81,7 @@ test('a wall that is done is laid whole until a picture has shown it', () => {
   const look = () => { for (const f of faces) f.onBeforeRender(undefined as never, undefined as never, undefined as never, undefined as never, undefined as never, undefined as never) }
   v.mission.skipTo(4)
   // Nobody draws a picture: the first wall stays owed however long it takes.
-  for (let t = 0; t < 40; t += step) v.mission.update(step, drive({ throttle: 1 }))
+  for (let t = 0; t < 30; t += step) v.mission.update(step, drive({ throttle: 1 }))
   assert.equal(owed[3], 2); assert.equal(owed[1], 0)
   look(); v.mission.update(step, drive())
   assert.equal(owed[3], 0)

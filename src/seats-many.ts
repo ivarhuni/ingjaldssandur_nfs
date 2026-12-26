@@ -1,6 +1,7 @@
 import { tr } from './i18n'
-import { keyName, type Action, type Inputs } from './input'
+import { keyName, type Action, type Inputs, type MenuHand } from './input'
 import type { SplitDrive } from './split-controls'
+import type { Places } from './shore/seating'
 import type { Drive } from './types'
 
 // Up to four people on one sofa: the two halves of a keyboard and every pad.
@@ -10,7 +11,7 @@ import type { Drive } from './types'
 // device drives its own car.
 
 type Pad = Inputs['devices'][number]
-type Half = 'wasd'|'arrows'
+type Half = 'wasd'|'arrows'|'keyboard'
 type Station = Half|Pick<Pad,'key'|'slot'>
 type Keys = Readonly<Record<string,Action>>
 
@@ -18,12 +19,14 @@ export const mostSeats = 4
 
 // The same keys as in a round for two. The key that puts a car back on its
 // wheels gets a person up from the sofa while the seats are open.
-const halves:Record<Half,Keys> = {
+const both = {
   wasd:{KeyW:'throttle',KeyS:'brake',KeyA:'left',KeyD:'right',KeyV:'item',ShiftLeft:'boost',KeyZ:'boost',KeyR:'reset',
     Space:'handbrake',KeyB:'itemBack',KeyF:'itemNext'},
   arrows:{ArrowUp:'throttle',ArrowDown:'brake',ArrowLeft:'left',ArrowRight:'right',Enter:'item',NumpadEnter:'item',
     ShiftRight:'boost',Backspace:'reset',KeyM:'handbrake',KeyN:'itemBack',Comma:'itemNext'},
-}
+} as const satisfies Record<string,Keys>
+// Whoever has the keyboard to themselves drives with either half.
+const halves:Record<Half,Keys> = {...both,keyboard:{...both.wasd,...both.arrows}}
 const press = .45, release = .25
 const analog = ['steer','throttle','brake','clutch'] as const
 const held = ['boost','handbrake'] as const
@@ -49,8 +52,16 @@ class Seat {
   lost=false
   /** A half of the keyboard stands in for a pad that went. */
   borrowed=false
+  /** The half that this one sat down with. Beside pads the other half is theirs too, and only this one is named. */
+  own?:'wasd'|'arrows'
   readonly drive=still()
-  constructor(public station:Station) {}
+  constructor(public station:Station) { this.sit(station) }
+  sit(station:Station) {
+    this.station=station
+    if(station!=='keyboard')this.own=station==='wasd'||station==='arrows'?station:undefined
+  }
+  /** What is said of the keys in this seat's hands. */
+  get half() { return isHalf(this.station) ? this.own ?? this.station : undefined }
 }
 
 export class SeatsMany {
@@ -66,7 +77,8 @@ export class SeatsMany {
   private readonly down=new Map<string,Down>()
   private shut=false
 
-  constructor(private readonly input:Inputs) {
+  /** places: who sat down in the menu. They sit here from the start, each with what they had there. */
+  constructor(private readonly input:Inputs, private readonly places?:Places) {
     this.keys=input.watchKeys(code=>!!(halves.wasd[code]||halves.arrows[code]))
     this.keys.onPress=code=>{
       for(const seat of this.seats) if(seat && isHalf(seat.station) && halves[seat.station][code]==='item')
@@ -74,13 +86,27 @@ export class SeatsMany {
     }
     // A trigger still held from the menu does not sit down by itself.
     for(const pad of this.pads()) this.touch(pad)
+    places?.stations(mostSeats)?.forEach((station,i)=>{
+      if(!station) return
+      this.prime(this.seats[i]=new Seat(station))
+      this.sent.push(i)
+    })
   }
+  /** Who came from the menu and has not been told of yet. */
+  private readonly sent:number[]=[]
+  /** People still sit down and get up. */
+  get open() { return !this.shut }
 
   taken(i:number) { return !!this.seats[i] }
   /** The device in this seat, as `looks` names it. */
   device(i:number) {
     const station=this.seats[i]?.station
     return !station ? '' : isHalf(station) ? station : station.key+station.slot
+  }
+  /** Whose hand this is, when the menu asks (Inputs.hands). */
+  seatOf(hand:MenuHand) {
+    const at=this.seats.findIndex(s=>!!s && (s.station==='keyboard' ? !hand.pad : isHalf(s.station) ? s.station===hand.id : !!hand.pad && same(s.station,hand.pad)))
+    return at<0 ? undefined : at
   }
   get count() {
     let n=0
@@ -100,6 +126,10 @@ export class SeatsMany {
   /** The round is on: nobody sits down or gets up from here. */
   close() {
     this.shut=true
+    this.places?.hold(this.seats.map(s=>s?.station))
+    this.drivers()
+  }
+  private drivers() {
     this.keys.drivers=this.seats.flatMap(s=>s && !isHalf(s.station) ? [s.station.key] : [])
   }
 
@@ -112,7 +142,8 @@ export class SeatsMany {
   get devices():readonly string[] {
     let last=0
     this.seats.forEach((s,i)=>{if(s) last=i+1})
-    return this.seats.slice(0,last).map(s=>!s ? '—' : s.station==='wasd' ? 'WASD' : s.station==='arrows' ? '←↑↓→' :
+    return this.seats.slice(0,last).map(s=>!s ? '—' : s.half==='wasd' ? 'WASD' : s.half==='arrows' ? '←↑↓→' :
+      s.station==='keyboard' ? tr('Keyboard','Lyklaborð') :
       this.pad(s.station)?.label ?? tr('Disconnected','Aftengt'))
   }
 
@@ -121,6 +152,7 @@ export class SeatsMany {
     // Drain the ordinary queue: no seat hears what another one pressed.
     this.input.drive()
     this.sat.length=this.rose.length=this.looks.length=0
+    this.sat.push(...this.sent.splice(0).filter(i=>this.seats[i]))
     if(!this.shut) this.admit()
     const waiting=this.disconnected
     for(let i=0;i<mostSeats;i++) {
@@ -132,7 +164,7 @@ export class SeatsMany {
         if(back) {
           seat.station={key:back.key,slot:back.slot}
           seat.lost=seat.borrowed=false
-          if(this.shut) this.close()
+          if(this.shut) this.drivers()
           this.prime(seat)
         }
       }
@@ -144,14 +176,22 @@ export class SeatsMany {
 
   /** After a pause: a lost pad gives its car to a free pad or a free half of the keyboard. */
   resume() {
-    for(const seat of this.seats) if(seat && !this.present(seat.station)) {
+    // Once the round is on the table of the menu knows who has what.
+    const kept=this.shut ? this.places?.stations(mostSeats) : undefined
+    if(kept) this.seats.forEach((seat,i)=>{
+      const station=kept[i]
+      if(!seat || !station) return
+      seat.sit(station)
+      seat.lost=seat.borrowed=false
+    })
+    else for(const seat of this.seats) if(seat && !this.present(seat.station)) {
       const pad=this.pads().find(p=>this.free(p)), half=(['wasd','arrows'] as const).find(h=>this.free(h))
       if(pad) seat.station={key:pad.key,slot:pad.slot}
       else if(half) seat.station=half
       seat.borrowed=!pad && !!half
       seat.lost=!pad && !half
     }
-    if(this.shut) this.close()
+    if(this.shut) this.drivers()
     this.keys.taps.clear()
     for(const seat of this.seats) if(seat) this.prime(seat)
     for(const pad of this.pads()) this.touch(pad)
@@ -164,7 +204,7 @@ export class SeatsMany {
       const pad=this.pad(station)
       return pad && this.input.bindingLabel('controller',action,true,pad) || '—'
     }
-    const code=Object.keys(halves[station]).find(k=>halves[station][k]===action)
+    const table=halves[this.seats[i]!.half!], code=Object.keys(table).find(k=>table[k]===action)
     return code ? keyName(code) : '—'
   }
 
@@ -182,7 +222,9 @@ export class SeatsMany {
   private pad(station:Station) {
     return isHalf(station) ? undefined : this.input.devices.find(d=>d.standard && d.key===station.key && d.slot===station.slot)
   }
-  private free(station:Station) { return !this.seats.some(s=>s && same(s.station,station)) }
+  private free(station:Station) {
+    return !this.seats.some(s=>s && (same(s.station,station) || isHalf(station) && s.station==='keyboard'))
+  }
   private present(station:Station) { return isHalf(station) || !!this.pad(station) }
   private touch(pad:Pad) {
     this.down.set(pad.key+pad.slot,{gas:this.input.padValue(pad,'throttle')>=release,back:this.input.padValue(pad,'back')>=release,
@@ -226,7 +268,7 @@ export class SeatsMany {
     const presses=!was.gas && gas>=press, turns=!was.back && back>=press
     was.gas=gas>=(was.gas ? release : press)
     was.back=back>=(was.back ? release : press)
-    const at=this.seats.findIndex(s=>s && same(s.station,station))
+    const at=this.seats.findIndex(s=>s && (same(s.station,station) || isHalf(station) && s.station==='keyboard'))
     if(at>=0) {if(turns) this.leave(at);return}
     if(side && turned) this.looks.push({id,step:side})
     if(!presses) return
@@ -278,7 +320,8 @@ export class SeatsMany {
         const action=table[code], down=this.keys.down(code), tap=this.keys.taps.has(code)
         if(action==='left') drive.steer-=Number(down)
         else if(action==='right') drive.steer+=Number(down)
-        else if(action==='throttle'||action==='brake') drive[action]=Number(down)
+        // With the whole keyboard either half will do, and the one that is up takes nothing from the other.
+        else if(action==='throttle'||action==='brake') drive[action]=Math.max(drive[action],Number(down))
         else if(action==='boost'||action==='handbrake') drive[action]=!!drive[action]||down
         else if(action==='item'||action==='reset'||action==='itemNext') drive[action]=!!drive[action]||tap
         if(action==='item'&&down) drive.itemHold=true

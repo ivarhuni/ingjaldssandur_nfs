@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { driveDescent } from './drive-descent.mjs'
 import { checkRenderer } from './check-renderer.mjs'
+import { inHand } from './menu-rows.mjs'
 
 const assist=process.argv.includes('--assist')
 const field=assist?'assistedStageBests':'stageBests'
@@ -31,7 +32,7 @@ await checkRenderer(assist?'assist-descent':'descent',async({page,screen,shot,cl
     await photo('trial-'+width)
     await key('Escape')
     await screen('home')
-    assert.equal(await page.evaluate(()=>document.activeElement.dataset.act),'trial')
+    assert.equal(await page.evaluate(inHand),'trial')
   }
   await key('Enter')
   await screen('trial')

@@ -106,7 +106,7 @@ export class GravelStep implements Step {
     // The bed goes up on the way to the first gravel; it is up before any falls.
     lorry.tilt = clamp(lorry.tilt + (on ? Math.min(.52 - lorry.tilt, dt * .26 * pace) : -dt * .3), 0, .52)
     const ready = this.u < stretch.from + tail - 1.4 ? 1 : clamp((lorry.tilt - .3) / .15)
-    lorry.speed = towards(lorry.speed, on ? Math.min(1.16 * pace * ready, Math.sqrt(1.2 * left)) : 0, dt)
+    lorry.speed = towards(lorry.speed, on ? Math.min(1.55 * pace * ready, Math.sqrt(1.2 * left)) : 0, dt)
     if (on) this.u = Math.min(this.to, this.u + lorry.speed * dt); else lorry.speed = 0
     lorry.brake(on && !pace && lorry.speed > .05)
     this.pose(this.u, roadAcross, 0, dt)
@@ -219,7 +219,7 @@ export class RollStep implements Step {
   }
   update(dt: number, work: Work) {
     const { rig, works, a, long } = this, { site, drops } = works, { field } = site, back = this.back, pace = back && work.pair ? work.mate : work.pace
-    const left = (back ? 2 * long : long) - this.s, speed = towards(Math.abs(rig.speed), Math.min(2.4 * pace, Math.sqrt(1.6 * left) + .12), dt)
+    const left = (back ? 2 * long : long) - this.s, speed = towards(Math.abs(rig.speed), Math.min(3.3 * pace, Math.sqrt(1.9 * left) + .12), dt)
     this.s = Math.min(this.s + speed * dt, 2 * long)
     rig.speed = this.over ? 0 : back ? -speed : speed
     this.pose(dt)

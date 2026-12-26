@@ -5,6 +5,7 @@ import { chromium } from 'playwright-core'
 import {createServer} from 'vite'
 import {strict as assert} from 'node:assert'
 import { mkdir } from 'node:fs/promises'
+import { rowOf } from './menu-rows.mjs'
 const out='.studio/cup-levels'
 await mkdir(out,{recursive:true})
 const server=await createServer({cacheDir:out+'/challenge-cache',server:{host:'127.0.0.1',port:0,watch:null,hmr:false},plugins:[{
@@ -165,7 +166,7 @@ try{
  assert.deepEqual(await page.evaluate(()=>window.gridCheck()),['pro','rookie','pro',2,true,true])
  await page.keyboard.press('Escape')
  await page.waitForSelector('body[data-screen=pause]')
- await page.locator('[data-act=restart]').click()
+ await page.locator(rowOf('restart')).first().click()
  await page.waitForSelector('body[data-screen=race]')
  assert.deepEqual(await page.evaluate(()=>window.gridCheck()),['pro','rookie','pro',2,true,true])
  await page.reload()

@@ -156,15 +156,23 @@ export const gradeUniforms = {
   /** How hard the key light is: 0 under cloud or indoors, where nothing casts a crisp contact shadow. */
   sunPower: new T.Uniform(0),
 }
+let developed = 1
 function develop(light?: SkyLight, winter = false) {
   const look = pictureLook(light, winter), u = gradeUniforms
   u.curve.value.set(look.exposure, look.toe, look.shoulder, look.white)
+  developed = 1
   u.bloom.value = look.bloom
   u.vividness.value = look.vividness
   u.shaftPower.value = look.shafts
   u.sunPower.value = light === 'day' || light === 'sunset' ? 1 : light === 'aurora' ? .6 : 0
 }
 develop()
+
+/** So many times brighter than the light has it, until the next setGrade: for a mission whose sky turns while it is played. */
+export function expose(k: number) {
+  gradeUniforms.curve.value.x *= k / developed
+  developed = k
+}
 
 // No light means no grade (the Hlaða workshop).
 export function setGrade(light?: SkyLight, winter = false) {

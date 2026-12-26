@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { checkRenderer } from './check-renderer.mjs'
 import { homeShown } from './home-first.mjs'
+import { inHand } from './menu-rows.mjs'
 
 // Licence card tiers (src/driver-stats.ts) and the vehicle pips of the Barn.
 const tiers={aron:'S',joi:'S',mundi:'A',eyrun:'A',logi:'A',brodir:'A',gummi:'B',oskar:'B',halla:'B',betty:'B',gudni:'B',
@@ -76,7 +77,7 @@ await checkRenderer('check-drivers', async({page,action,click,key,screen,profile
   assert.match(await action('story-joi').getAttribute('aria-label'),/Jói Afi · P2 · Helps/)
   await key('Escape')
   await screen('players')
-  assert.equal(await page.evaluate(()=>document.activeElement.dataset.act),'players-2')
+  assert.equal(await page.evaluate(inHand),'players-2')
   await key('Escape')
   await screen('home')
   await action('cup').focus()

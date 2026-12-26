@@ -8,7 +8,8 @@ import type { StoryLine, StorySpeaker } from './story-book'
 import { FixedClock, fixedStep } from './fixed-clock'
 import { success } from './field-success'
 import { road624 } from './road-624'
-import { terrainFor } from './terrain-height'
+import { landAt } from './terrain-height'
+import { closing } from './closing'
 import type { Drive } from './types'
 
 function say(speaker:StorySpeaker,is:string,en:string):StoryLine {
@@ -87,8 +88,6 @@ const lentPedal=.6
 // Seconds each line of the welcome has. The next one follows by itself, and with
 // the last one said it is his: the pedal takes off.
 export const lineTakes:Record<FlightId,readonly number[]>={heli:[4.4,3.6],plane:[3.7,4.4],haywing:[6]}
-// The last line is said, and then the finish comes.
-const outroFor:Record<FlightId,number>={heli:8,plane:6,haywing:6}
 
 type Store=Pick<Storage,'getItem'|'setItem'>
 type Checkpoint={target:number,score:number,queued:boolean}
@@ -104,6 +103,18 @@ function browserStore() {
   try {return window.localStorage} catch {return session}
 }
 const valid=(n:number,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(n) && n>=0 && n<=max
+function keep(id:FlightId,journal:FlightSave,store?:Store) {
+  if(!store)return
+  const key=flightKey(id),text=JSON.stringify({...journal,route:flightRouteVersion[id]})
+  try {
+    write(store,key,text)
+    pending.get(store)?.delete(key)
+  } catch {
+    const map=pending.get(store)??new Map<string,string>()
+    map.set(key,text)
+    pending.set(store,map)
+  }
+}
 export function readFlight(id:FlightId,store=browserStore()):FlightSave {
   const key=flightKey(id)
   const result:FlightSave={active:null,best:0,completed:0}
@@ -144,8 +155,7 @@ const handHold=1.5,handReturn=1.2
 // slope steeper than this rise per metre. Elsewhere it hovers hoverClear over it.
 const rotorReach=6,steepest=.3,hoverClear=4
 // The flights are laid out in the 624 frame (src/flight-routes.ts).
-let terrain:ReturnType<typeof terrainFor>|undefined
-const land=()=>terrain??=terrainFor(road624)
+const land=()=>landAt(road624)
 type Pose={x:number,y:number,z:number,yaw:number}
 export class FlightPlay {
   readonly goals:readonly FlightGoal[]
@@ -219,6 +229,10 @@ export class FlightPlay {
       this.target=target
       this.score=score
       this.queued=queued
+    // Begun anew is begun anew, also for whoever leaves in the introduction.
+    } else if(this.journal.active) {
+      this.journal.active=null
+      keep(id,this.journal,store)
     }
     this.reset()
   }
@@ -260,16 +274,7 @@ export class FlightPlay {
       this.best=this.journal.best=Math.max(this.best,this.score)
       this.journal.completed++
     } else this.journal.active={target:this.target,score:this.score,queued:this.queued||this.progress>0}
-    if(!this.store)return
-    const key=flightKey(this.id),text=JSON.stringify({...this.journal,route:flightRouteVersion[this.id]})
-    try {
-      write(this.store,key,text)
-      pending.get(this.store)?.delete(key)
-    } catch {
-      const map=pending.get(this.store)??new Map<string,string>()
-      map.set(key,text)
-      pending.set(this.store,map)
-    }
+    keep(this.id,this.journal,this.store)
   }
 
   advance() {
@@ -651,7 +656,7 @@ export class FlightPlay {
       if(this.phase==='outro')this.outroTime+=Math.max(0,dt)
       if(input.item)this.advance()
       // and nobody has to press for the finish either.
-      if(this.phase==='outro' && this.outroTime>=outroFor[this.id])this.phase='done'
+      if(this.phase==='outro' && this.outroTime>=closing)this.phase='done'
       return
     }
     if(input.reset) {this.reset();return}

@@ -4,10 +4,11 @@
 import assert from 'node:assert/strict'
 import { driveDescent } from './drive-descent.mjs'
 import { checkRenderer } from './check-renderer.mjs'
+import { inHand } from './menu-rows.mjs'
 
 await checkRenderer('language-ghost', async ({page, action, click, screen, shot, key}) => {
   const lang = () => page.locator('html').getAttribute('lang')
-  const focused = () => page.evaluate(() => document.activeElement?.dataset.act)
+  const focused = () => page.evaluate(inHand)
   const clipped = () => page.evaluate(() => [...document.querySelectorAll('#ui button[data-act]')].filter(el => {
     const r = el.getBoundingClientRect()
     return r.height && (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight ||

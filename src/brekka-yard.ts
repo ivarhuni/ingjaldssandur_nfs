@@ -10,6 +10,7 @@ import { hasFarmModel } from './farm-models'
 import { turfTexture } from './turf'
 import { activeGraphics } from './graphics'
 import { corners, laySquare, sunOnSheet } from './ground-sheet'
+import { followsYardLamp } from './lit-homes'
 import { gravelTexture } from './road-gravel'
 import type { SkyLight } from './sky'
 import type { Steps } from './steps'
@@ -37,6 +38,7 @@ function parcel(track: Track, type: 'brekka'|'garage') {
 }
 
 export const yardName='Brekka | yard gravel and footings'
+const warmPool=.47
 
 function yardPalette(light:SkyLight) {
   const turf=light==='day'?[.467,.538,.282]:light==='sunset'?[.396,.329,.193]:
@@ -125,7 +127,8 @@ export function brekkaYard(track:Track, light:SkyLight, grain?:T.Texture, stems?
       bulb:{value:new T.Vector2(13+1.4*Math.cos(-.8),3.9-1.4*Math.sin(-.8))},
       // The house and the long barn bring their own shade, fitted to their walls.
       fitted:{value:Number(['brekka','brekka-garage'].every(id=>plotOf(id) && hasFarmModel(id)))},
-      glow:{value:palette.glow}, turf:{value:palette.turf}, stone:{value:palette.stone},
+      // What the lamp gives the gravel under it. The snow asks for the light of the yard (glow) by itself, and keeps it.
+      glow:{value:palette.glow}, pooled:{value:warmPool}, turf:{value:palette.turf}, stone:{value:palette.stone},
     },
     transparent:true, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-1,
     polygonOffsetUnits:-1, fog:true, toneMapped:false,
@@ -162,6 +165,7 @@ export function brekkaYard(track:Track, light:SkyLight, grain?:T.Texture, stems?
       uniform vec2 mast;
       uniform vec3 garden;
       uniform float glow;
+      uniform float pooled;
       uniform float fitted;
       ${sunOnSheet.fragmentHead}
       ${stones ? yardGravelGLSL : ''}
@@ -314,7 +318,7 @@ export function brekkaYard(track:Track, light:SkyLight, grain?:T.Texture, stems?
         #endif
         float pool = max(0.,1.-dot(h-bulb,h-bulb)/37.);
         col *= shade;
-        float warmth = glow * pool * pool * .47;
+        float warmth = glow * pool * pool * pooled;
         float lit = warmth+alpha*(1.-warmth);
         col = mix(col*alpha,vec3(.82,.54,.245)*(.81+.2*gravel),warmth);
         shadow=mix(shadow,alone,fitted);
@@ -327,6 +331,7 @@ export function brekkaYard(track:Track, light:SkyLight, grain?:T.Texture, stems?
     `,
   }))
   ground.name=yardName
+  followsYardLamp(ground,'brekka',k=>{ground.material.uniforms.pooled.value=warmPool*k})
   ground.renderOrder=-2
   // Both passes disappear completely before their draw calls are culled.
   function addPatch(mesh:T.Mesh,bounds:T.Sphere,range:number) {

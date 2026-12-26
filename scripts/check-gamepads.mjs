@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict'
 import { checkRenderer } from './check-renderer.mjs'
 import { homeShown } from './home-first.mjs'
+import { inHand } from './menu-rows.mjs'
 
 const dualsense = { down:13, confirm:0, back:1, throttle:7, brake:6, boost:0, handbrake:5, item:4, camera:8, pause:9 }
 const dualshock = { down:13, confirm:1, back:0, throttle:1, brake:0, boost:3, handbrake:5, item:4,
@@ -62,7 +63,7 @@ function connect({name,ids,buttons}) {
 
 await checkRenderer('aurora/paddrive',async({page,screen,profile})=>{
   await page.setViewportSize({width:928,height:522})
-  const focus=()=>page.evaluate(()=>document.activeElement.dataset.act)
+  const focus=()=>page.evaluate(inHand)
   // Change both edges in the page, before slow redraws can cause a repeat.
   const tap=action=>page.evaluate(async action=>{
     window.setPad([action])
@@ -113,6 +114,12 @@ await checkRenderer('aurora/paddrive',async({page,screen,profile})=>{
     },fallback)
     await screen('pause')
     assert.equal(await focus(),'resume',name+' must wait for a fresh press after reconnect')
+    // The first press on the controller that came back takes the seat and drives on, whatever button it is. A stick that leans is no press.
+    await tap('confirm')
+    await screen('race')
+    await tap('pause')
+    await screen('pause')
+    assert.equal(await focus(),'resume')
     await choose('training-controls')
     await screen('training-controls')
     assert.equal(await page.locator('[data-training-device]').textContent(),name)
@@ -232,7 +239,9 @@ await checkRenderer('aurora/paddrive',async({page,screen,profile})=>{
             held.push('item')
           } else if(button) {
             queued ||= slot.classList.contains('is-queued')
-            if(slot.dataset.item!=='rolling')return {button,queued,remaining:slot.dataset.item}
+            // One press uses the item up, or one shot of a rack of three (bazooka).
+            const left=slot.querySelector('.hud-power-charges:not([hidden])')?.textContent.length
+            if(slot.dataset.item!=='rolling' && (!slot.dataset.item || left<3))return {button,queued,used:true}
           }
           window.setPad(held)
           await new Promise(requestAnimationFrame)
@@ -240,7 +249,7 @@ await checkRenderer('aurora/paddrive',async({page,screen,profile})=>{
         throw Error('No completed race pickup')
       } finally { window.setPad() }
     })
-    assert.deepEqual(item,{button:labels.item,queued:true,remaining:''})
+    assert.deepEqual(item,{button:labels.item,queued:true,used:true})
     await tap('pause')
     await screen('pause')
     await choose('home')

@@ -1,28 +1,49 @@
-# Family builds · 24 December 2026
+# Family builds · 26 December 2026
 
 [How to install](../docs/install.md) · [Play together](../docs/play-guide.md#pick-a-race) · [What the drivers found](playtests.md) · [Film](heim.md)
 
 [Meet the fifteen drivers](racing.md) or choose **Hraðkeppni / Quick race** for a first game on the longer circuits. For two drivers sharing a controller, **Skiptast á / Pass & play** keeps the same setup and gives each player a plate. Use **Stillingar → Tónlistin mín** to turn off individual songs in your own library. The installers stay in `release/` outside Git.
 
-## Public release 1.7.0
+## Public release 1.8.0
 
-[Download](https://github.com/ivarhuni/ingjaldssandur_nfs/releases/tag/v1.7.0) · not published yet. The day, the commits, the sizes and the checksums are written here after the release; until then the checksums stand in `SHA256SUMS` on the release page.
+[Download](https://github.com/ivarhuni/ingjaldssandur_nfs/releases/tag/v1.8.0) · not published yet. The day, the commits, the sizes and the checksums are written here after the release; until then the checksums stand in `SHA256SUMS` on the release page.
 
-The Apple silicon build comes as a DMG or ZIP and the Windows x64 build as a setup program or ZIP. The HTML file runs offline. This is the Christmas release. **Heim fyrir jól**, **Kofinn á turninum** and **Stóri þvotturinn** are on the shelf in **Saga**, and **Heim fyrir jól** also stands first on the home page from 1 to 26 December. **Baka lummur í Ástúni** takes the place of the bread on the map. Up to four people play **Kassabíla Karmageddon** on one screen.
+The Apple silicon build comes as a DMG or ZIP and the Windows x64 build as a setup program or ZIP. The HTML file runs offline. **Moka fjárhúsin** is the new adventure in **Ævintýri Arons & Afa**. Settings and the pause lie on the shoreline beside the running game. The Mazda can wear its lightning, chosen in **Hlaða**.
 
 | File | Size | SHA-256 |
 | --- | ---: | --- |
-| `need-for-sandur-1.7.0-darwin-arm64.dmg` | | |
-| `need-for-sandur-1.7.0-darwin-arm64.zip` | | |
-| `need-for-sandur-1.7.0-win32-x64-setup.exe` | | |
-| `need-for-sandur-1.7.0-win32-x64.zip` | | |
-| `need-for-sandur-1.7.0.html` | | |
+| `need-for-sandur-1.8.0-darwin-arm64.dmg` | | |
+| `need-for-sandur-1.8.0-darwin-arm64.zip` | | |
+| `need-for-sandur-1.8.0-win32-x64-setup.exe` | | |
+| `need-for-sandur-1.8.0-win32-x64.zip` | | |
+| `need-for-sandur-1.8.0.html` | | |
 | `allt-i-botn.mp4` | | |
 | `dalurinn.mp4` | | |
 | `heim-i-hlad.mp4` | | |
 | `hjolfor.mp4` | | |
 | `ljosin-i-dalnum.mp4` | | |
+| `moka-fjarhusin.mp4` | | |
 | `SHA256SUMS` | | |
+
+## Public release 1.7.0
+
+[Download](https://github.com/ivarhuni/ingjaldssandur_nfs/releases/tag/v1.7.0) · published 26 December 2026 from private commit `c7b939578437167f856230be3c032720b00c070e`, public commit `48953075787d36ece9bec4c696173c344cd5e828`, website `740d4d5dbd8c6ddfc1fe973fa9e69849b54cf073`.
+
+The Apple silicon build comes as a DMG or ZIP and the Windows x64 build as a setup program or ZIP. The HTML file runs offline. This is the Christmas release. **Heim fyrir jól**, **Kofinn á turninum** and **Stóri þvotturinn** are on the shelf in **Saga**, and **Heim fyrir jól** also stands first on the home page from 1 to 26 December. **Baka lummur í Ástúni** takes the place of the bread on the map. Up to four people play **Kassabíla Karmageddon** on one screen.
+
+| File | Size | SHA-256 |
+| --- | ---: | --- |
+| `need-for-sandur-1.7.0-darwin-arm64.dmg` | 381 MB | `f912f810e8708c9c6cab11877acd3293a39c703499028cbffa814e65eb03823f` |
+| `need-for-sandur-1.7.0-darwin-arm64.zip` | 379 MB | `296c86e0588a26afb2aee72d380e84ebc76daacb7d3c1a6eeb431462b7f959d8` |
+| `need-for-sandur-1.7.0-win32-x64-setup.exe` | 345 MB | `72c844ea7c948d8d93272c185488d1a51bf0db796bfa51dba3cf8f80fe20cd81` |
+| `need-for-sandur-1.7.0-win32-x64.zip` | 408 MB | `4a717b6ad3ad0b57f2ac957d482ae58fef193eba82673cfbabb51210e3572c64` |
+| `need-for-sandur-1.7.0.html` | 365 MB | `4e7c59def056577eb782aa942e92571eeb39ce40bd3862b1ed739773925d9b15` |
+| `allt-i-botn.mp4` | 133 MB | `11a209f1fd608886b993c3b341ee4f64fafefbce36e2712d8e4d5fc122b65987` |
+| `dalurinn.mp4` | 155 MB | `9519b77759fecb98bbed68d05c901b90f15b09fb185c7dae5eec3b340f9d7c6a` |
+| `heim-i-hlad.mp4` | 165 MB | `24c9fef59e500849766198993d70a8cbc818f927e27835d116cbc65cedb79851` |
+| `hjolfor.mp4` | 102 MB | `f280f02bb5aede4ceebea19b071db48432e2080ec236c73214c4f32b4e0c9edb` |
+| `ljosin-i-dalnum.mp4` | 145 MB | `bd1bad16f13cde4881a78490a93435886ff15e0e916cf98ad0b572a3967c131d` |
+| `SHA256SUMS` | 513 bytes | `7857869e1e521cafe6a838237d83b344efd210444f5662c5ab2a8bce6bf24f8a` |
 
 ## Public release 1.6.1
 

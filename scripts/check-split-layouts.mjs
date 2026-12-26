@@ -12,6 +12,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { chromium } from 'playwright-core'
 import { preview } from 'vite'
 import { testBrowser } from './test-browser.mjs'
+import { menuRows, rowOf } from './menu-rows.mjs'
 
 const option=name=>{
   const i=process.argv.indexOf(name)
@@ -70,7 +71,7 @@ async function open({layout,size,fast,scale=1,quality='high'}) {
   await page.waitForSelector('body[data-screen="home"]')
   await page.evaluate(()=>document.fonts.ready)
   // #ui only: the leaving screen's copy fades out beside it for a moment.
-  const act=id=>page.locator('#ui [data-act="'+id+'"]').first().click()
+  const act=id=>page.locator(rowOf(id)).first().click()
   const screen=id=>page.waitForSelector('body[data-screen="'+id+'"]')
   const bench=()=>page.evaluate(()=>({...window.sandurBench.split(),programs:window.sandurBench.programs()}))
   const frames=n=>page.evaluate(async n=>{for(let i=0;i<n;i++) await new Promise(requestAnimationFrame)},n)
@@ -180,7 +181,7 @@ async function check() {
       await s.screen('pause')
       await s.act('settings')
       await s.screen('settings')
-      await page.locator('#ui [data-act="split-layout"] [data-delta="1"]').click()
+      await menuRows(page).turn('split-layout')
       const next=await page.evaluate(()=>JSON.parse(localStorage.getItem('need-for-sandur.v1')).split)
       await page.keyboard.press('Escape')
       await s.screen('pause')

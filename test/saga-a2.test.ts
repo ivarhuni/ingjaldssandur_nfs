@@ -57,6 +57,8 @@ test('all twenty-three recordings are the words on screen, and nobody without a 
   const used=new Set([...lines.map(l=>l.cue),...beatsA2.beats!.flatMap(b=>b.cue??[]),
     // Said by the code of a beat, and by the shared hooks of the chapters.
     'utkall-answer-gudni','utkall-answer-betty','utkall-done','s02-mid-2',
+    // Una asks about the turnips at the photograph (closing.test.ts).
+    's03-mid-3',
     // The end of the raking, as the story plays it.
     ...onTrailPage(storyBook.find(c=>c.id==='rake')!).outro.map(line=>line.cue!)])
   for(const [cue,clip] of Object.entries(part)) {

@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import { checkRenderer } from './check-renderer.mjs'
 import { homeShown } from './home-first.mjs'
+import { inHand, rowOf } from './menu-rows.mjs'
 
 const kart = { confirm:1, back:0, throttle:1, brake:0 }
 const pads = [
@@ -33,7 +34,7 @@ await checkRenderer('pads', async ({ page, screen, profile }) => {
       await new Promise(requestAnimationFrame)
     }, index)
   }
-  const focus = () => page.evaluate(() => document.activeElement.dataset.act)
+  const focus = () => page.evaluate(inHand)
   const speed = () => page.evaluate(() => Number(document.querySelector('[data-speed]')?.textContent))
   await page.setViewportSize({ width: 900, height: 540 })
   for (const [index, [id, {confirm,back,throttle,brake}]] of pads.entries()) {
@@ -133,8 +134,10 @@ await checkRenderer('pads', async ({ page, screen, profile }) => {
     await button(throttle, 0)
     await press(9)
     await screen('pause')
-    for (let i = 0; i < 3; ++i) await press(13)
-    assert.equal(await focus(), 'trial')
+    for (const target of ['master','camera','photo','restart','trial']) {
+      await press(13)
+      assert.equal(await focus(), target)
+    }
     await press(confirm)
     await screen('trial')
     await press(back)
@@ -184,7 +187,7 @@ await checkRenderer('pads', async ({ page, screen, profile }) => {
 const stills = process.env.PADS_SHOTS
 await checkRenderer('pads', async ({ page, screen }) => {
   const frame = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => done())))
-  const focus = () => page.evaluate(() => document.activeElement.dataset.act)
+  const focus = () => page.evaluate(inHand)
   const hold = (seat, index, value) => page.evaluate(([s, i, v]) => {
     const b = window.pads[s].buttons[i]
     b.pressed = b.touched = v > .5
@@ -241,8 +244,8 @@ await checkRenderer('pads', async ({ page, screen }) => {
   await page.setViewportSize({ width: 900, height: 540 })
   await press(9)
   await screen('field-pause')
-  assert.equal(await page.locator('.split-guide b').count(), 2)
-  assert.match(await page.locator('.split-guide').innerText(), /P1 · DualSense[\s\S]*P2 · /)
+  assert.equal(await page.locator('#shore .sl-guide b').count(), 2)
+  assert.match(await page.locator('#shore .sl-guide').innerText(), /P1 · DualSense[\s\S]*P2 · /)
   // The Switch Pro pad drives on its confirm button, and held menu actions
   // merge across pads, so seat two lets go for seat one's Resume. Seat one
   // keeps its pedal down through the pause and is away at once.
@@ -284,7 +287,7 @@ await checkRenderer('pads', async ({ page, screen }) => {
   await hold(1, throttle[1], 0)
   await press(9)
   await screen('field-pause')
-  await page.locator('[data-act="home"]').click()
+  await page.locator(rowOf('home')).first().click()
   await screen('home')
   console.log('Karmageddon split view entered and left')
 })

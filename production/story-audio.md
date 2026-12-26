@@ -19,6 +19,8 @@ Each mission keeps its voice cues in its own JSON file in [src/story-voices](../
 | [Kassabíll](../src/missions/kassabill/lines.ts) | 20 | The children of the soap-box race, and Kristján who names each find on the bench. |
 | [Veiðiferð](../src/fishing-words.ts) | 3 | The start, the salmon that goes back and the pan. |
 | [Missions that wait outside the menu](../src/missions/index.ts) | 36 | Dregið í dilka 2, the cake over the mountain 8, the Christmas submarine 2, the sweater 3, motocross 2, the wind men 3 and the three washing days 16. |
+| [Moka fjárhúsin](../src/missions/moka/words.ts) | 7 | Adda Langamma, Una and Guðni: at most six lines in the two parts, Una's only on every second visit. |
+| [The celebration](../src/party/words.ts) | 20 | Una, Gummi í Ástúni, Bettý and Halli í Hrauni count one, two, three, one word a throw, and say a line when the two have gone past the blanket or stand there again. |
 | [Kappalistinn](../src/story-voices/kappalisti.json) | 26 | Rivals speak before and after their challenges on the ladder. |
 | [Rescue crew](../src/rescue-lines.ts) | 9 | Blær, Garpur and Talía say one line on the way in. |
 | [Neonnóttin](../src/saga-beats.ts) | 141 | The seven story units supply the voices for the films, radio calls inside the missions and the return to Road 624. |

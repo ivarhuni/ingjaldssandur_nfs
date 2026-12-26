@@ -77,6 +77,8 @@ export const farLand = /* glsl */`
     vec4 wander = textureLod(slowNoise, base * askew / 1300. + .21, sharp - ${Math.log2(1300).toFixed(3)}), curl = textureLod(slowNoise, base / 210., sharp - ${Math.log2(210).toFixed(3)});
     float near = reach - 9. - 34. * (wander.r - .5) - 7. * (curl.r - .5), far = reach - 25. - 38. * (wander.g - .5) - 8. * (curl.g - .5);
     float a = 1.1 + 2.6 * smoothstep(.38, .68, curl.b), b = (.6 + 1.9 * smoothstep(.42, .70, curl.a)) * smoothstep(.40, .52, wander.b);
-    return vec2(max(lineAt(near, a, wide), lineAt(far, b, wide) * step(.05, b)), max(lineAt(near, a + 1.9, wide), lineAt(far, b + 1.5, wide) * step(.05, b)));
+    // The gravel dries slowly away from the water: no border.
+    vec2 off = max(abs(vec2(near, far)) - vec2(a, b), 0.);
+    return vec2(max(lineAt(near, a, wide), lineAt(far, b, wide) * step(.05, b)), max(1. - smoothstep(0., 7., off.x), (1. - smoothstep(0., 6., off.y)) * step(.05, b)));
   }
 `

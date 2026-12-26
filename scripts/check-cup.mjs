@@ -2,6 +2,10 @@
 // checkRenderer. Scores and results come from the visible HUD and scoreboard.
 import assert from 'node:assert/strict'
 import { checkRenderer } from './check-renderer.mjs'
+import { inHand } from './menu-rows.mjs'
+
+// The question before a round is left stands on the land beside the race.
+const land = '#shore .sl-page:not([inert]) '
 
 await checkRenderer('cup', async ({page, action, click, key, profile, screen, shot}) => {
   const version = process.argv.includes('--portable') ? 'portable' : 'web'
@@ -10,7 +14,7 @@ await checkRenderer('cup', async ({page, action, click, key, profile, screen, sh
   const drive = {width:720, height:432}
   const checkpoint = () => page.evaluate(() => JSON.parse(localStorage.getItem('need-for-sandur.cup.v1')))
   const driver = () => page.evaluate(() => JSON.parse(localStorage.getItem('sandur.driver.v1')))
-  const focused = () => page.evaluate(() => document.activeElement?.dataset.act)
+  const focused = () => page.evaluate(inHand)
   // The race clock advances even while the car waits on the grid.
   // The minimap trail starts growing once the car crosses the timing line.
   const pastStart = () => page.waitForFunction(() =>
@@ -165,8 +169,8 @@ await checkRenderer('cup', async ({page, action, click, key, profile, screen, sh
       await page.keyboard.up('w')
       await click('home')
       assert.equal(await focused(),'keep')
-      assert.match(await page.locator('#cup-loss').textContent(),/Stigin þín eru vistuð/)
-      assert.match(await page.locator('#cup-progress').textContent(),/Hringur 2\/3/)
+      assert.match(await page.locator(land+'.sl-say').textContent(),/Stigin þín eru vistuð/)
+      assert.match(await page.locator(land+'.sl-over').textContent(),/Hringur 2\/3/)
       await photo('quit-confirm')
       await key('Escape')
       await screen('race')
@@ -213,7 +217,7 @@ await checkRenderer('cup', async ({page, action, click, key, profile, screen, sh
         await screen('pause')
         await click('home')
         if(from==='cup') {
-          assert.match(await page.locator('#cup-loss').textContent(),/earlier cup is still saved/)
+          assert.match(await page.locator(land+'.sl-say').textContent(),/earlier cup is still saved/)
           await photo('protect-save')
           await click('abandon')
         }
@@ -303,7 +307,7 @@ await checkRenderer('cup', async ({page, action, click, key, profile, screen, sh
   await key('Escape')
   await screen('pause')
   await click('home')
-  assert.match(await page.locator('#cup-loss').textContent(),/cup saves after you finish/)
+  assert.match(await page.locator(land+'.sl-say').textContent(),/cup saves after you finish/)
   await click('abandon')
   await screen('home')
   console.log('Cup selectors, winter sunset, nine assisted laps, reload, retry, resume, kept save on a new start, standings, rematch and exit passed')

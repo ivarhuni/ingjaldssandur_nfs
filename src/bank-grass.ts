@@ -1,3 +1,4 @@
+import { aheadSteps } from './ahead'
 import { openScenery } from './open-scenery'
 import * as T from 'three'
 import { onAirfieldRoad } from './airfield-fields'
@@ -200,7 +201,7 @@ export function* bankGrassSteps(land: ReturnType<typeof terrainFor>, time: T.Uni
   // On High, use the existing four triangles to bend across the bank.
   const rows = !fine && activeGraphics().model==='high' ? 2 : 1
   const blade = new T.PlaneGeometry(1,1,fine ? 2 : 1,rows).translate(0,.5,0)
-  yield* fescuePrint()
+  yield* aheadSteps('prints', fescuePrint(), 'print of the fescue')
   const material = fescue(time,fine,light)
   const matrix = new T.Matrix4(), color = new T.Color(), frame = track.at(0)
   const patches: T.LOD[] = []

@@ -82,6 +82,8 @@ test('W alone brings him home, and so does no key and the wheel hard over', test
   for (const { lateral } of left.at) assert.ok(Math.abs(lateral) < 2.6)
   const none = drive(t => t < 20 ? { throttle: 0, brake: 0, steer: 0 } : { throttle: .7, brake: 0, steer: 0 })
   assert.ok(none.home.arrived)
+  // The pedal of a pad held a little past the middle is the whole pace.
+  assert.ok(Math.abs(drive(() => ({ throttle: .65, brake: 0, steer: 0 })).t - whole.t) < .5)
 })
 test('the same evening at 30, 60 and 120 pictures a second', () => {
   const [a, b, c] = [30, 60, 120].map(hz => drive(() => pedal, hz).t)

@@ -17,6 +17,7 @@ const { racingTracks } = await import('../src/tracks')
 const { terrainFor } = await import('../src/terrain-height')
 const { activeGraphics } = await import('../src/graphics')
 const { dispose } = await import('../src/scene-assets')
+const { uploadSteps } = await import('../src/upload-ahead')
 const { aerialUniforms } = await import('../src/aerial-fog')
 type Valleys = import('../src/valley').Valleys
 type Valley = import('../src/valley').Valley
@@ -187,4 +188,34 @@ test('another choice drops the draft, and nothing is left on the GPU', () => {
     after.push(memory.geometries)
   }
   assert.equal(after[5],after[3],'geometries pile up')
+})
+
+test('a valley that is dropped while it is sent to the card is let go first, and leaves nothing there', () => {
+  const next = plan(course('brekka'),'aurora'), {counts} = inside.canvas.getContext() as unknown as {counts:Record<'bufferData'|'buffersDeleted'|'vaos'|'vaosDeleted',number>}
+  const held = () => [counts.bufferData-counts.buffersDeleted,counts.vaos-counts.vaosDeleted,memory.geometries]
+  const whole = () => { while(!valleys.waiting(next)) valleys.prepare(next,50) }
+  const other = () => valleys.prepare(plan(course('hals'),'rain'),0)
+  // What one leaves that nobody has sent anywhere.
+  valleys.clear()
+  whole()
+  other()
+  valleys.clear()
+  const before = held()
+  whole()
+  const valley = valleys.waiting(next)!, sending = stage as unknown as {sending?:{valley:Valley, steps:ReturnType<typeof uploadSteps>}}
+  // The largest of it goes in pieces: stop between two of them.
+  let large:T.Mesh|undefined
+  const size = ({geometry}:T.Mesh) => geometry.attributes.position?.count ?? 0
+  valley.scene.traverse(node=>{ if(node instanceof T.Mesh && node.visible && !(node instanceof T.BatchedMesh) && (!large || size(node)>size(large))) large = node })
+  const steps = uploadSteps(inside.canvas as unknown as T.WebGLRenderer,[large!]), order:string[] = []
+  for(let i=0;i<2;i++) assert.ok(!steps.next().done)
+  sending.sending = {valley,steps}
+  large!.geometry.addEventListener('dispose',()=>order.push('valley'))
+  const back = steps.return.bind(steps)
+  steps.return = value => { order.push('upload'); return back(value) }
+  other()
+  assert.deepEqual(order.slice(0,2),['upload','valley'])
+  assert.equal(sending.sending,undefined)
+  valleys.clear()
+  assert.deepEqual(held(),before)
 })

@@ -1,6 +1,6 @@
 # Ingjaldssandur · Jói Afi and Aron Máni
 
-24 December 2026 · [Play](../../docs/play-guide.md) · [Packages](../packages.md) · [Driver notes](../playtests.md) · [Hjólför](https://github.com/ivarhuni/ingjaldssandur_nfs/releases/download/v1.5.1/hjolfor.mp4) · [Heim í hlað](https://github.com/ivarhuni/ingjaldssandur_nfs/releases/download/v1.5.1/heim-i-hlad.mp4)
+26 December 2026 · [Play](../../docs/play-guide.md) · [Packages](../packages.md) · [Driver notes](../playtests.md) · [Hjólför](https://github.com/ivarhuni/ingjaldssandur_nfs/releases/download/v1.5.1/hjolfor.mp4) · [Heim í hlað](https://github.com/ivarhuni/ingjaldssandur_nfs/releases/download/v1.5.1/heim-i-hlad.mp4)
 
 [![Family map](../../docs/images/saga/valley.png)](../story.md)
 
@@ -12,11 +12,17 @@ Start at **Ævintýri Arons & Afa → Hve margir spila? → Hver keyrir?**. Pick
 
 The two leads stay silent. Relatives have Icelandic voice cues and both languages have captions. Keep the user’s songs in their own library. The old family preset migrates to Jói Afi. His driver ID and earned finishes stay the same.
 
-## Release 1.7.0 · not published yet
+## Release 1.8.0 · not published yet
+
+[Public release](https://github.com/ivarhuni/ingjaldssandur_nfs/releases/tag/v1.8.0) · [Website](https://ivarhuni.github.io/ingjaldssandur_nfs/) · [Checksums](../packages.md#public-release-180) · [Release notes](../../scripts/release/notes/v1.8.0.md)
+
+Private source, public game and website: not published yet. Play on Windows hardware, physical controllers and a listening session with the family remain open.
+
+## Release 1.7.0 · 26 December 2026
 
 [Public release](https://github.com/ivarhuni/ingjaldssandur_nfs/releases/tag/v1.7.0) · [Website](https://ivarhuni.github.io/ingjaldssandur_nfs/) · [Checksums](../packages.md#public-release-170) · [Release notes](../../scripts/release/notes/v1.7.0.md)
 
-Private source, public game and website: not published yet. Play on Windows hardware, physical controllers and a listening session with the family remain open.
+Private source `c7b939578437167f856230be3c032720b00c070e`, public game `48953075787d36ece9bec4c696173c344cd5e828`, website `740d4d5dbd8c6ddfc1fe973fa9e69849b54cf073`. The packaged Mac game passed the launches, refocusing and the restart of the native input host. The publisher verified all downloads and the live site. Play on Windows hardware, physical controllers and a listening session with the family remain open.
 
 This is the Christmas release. Open **Ævintýri Arons & Afa**, choose **Heim fyrir jól** and hold the accelerator all the way to the door at Brekka. From 1 to 26 December it also has a card on the home page, below the adventures. The adventures are first on every day. In the same place build **Kofinn á turninum**, then drive through the yard and look up at it. On the map choose **Baka lummur í Ástúni**, which replaced the bread. Chapter 6 of the story begins with the duel with Kristján Guðmunds in the fog, and the last page of the book opens when the bridge glows. With two players on a split screen each car is seen from outside at first. The **C** key changes the view of both, and so does **Hlé → Stillingar → Myndavél**. For three or four people, open **Fleiri leikir → Kassabíla Karmageddon → 2 til 4 leikmenn**: everybody takes a car by pressing the accelerator.
 

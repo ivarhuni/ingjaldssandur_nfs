@@ -4,17 +4,18 @@ import type { Drive } from './types'
 import { tr } from './i18n'
 import { Shadows } from './shadows'
 import { terrainFor } from './terrain-height'
-import { WildlifePlay } from './wildlife-play'
+import { WildlifePlay, wildlifeCount } from './wildlife-play'
 import { visitors } from './wildlife-models'
-import { caption, WildlifeHud } from './wildlife-hud'
+import { caption, WildlifeHud, wildlifeConversation } from './wildlife-hud'
+import { farewell } from './closing'
 import { SoftAnswer, VisitClock } from './visit-clock'
 import { CameraClick, Photographer } from './wildlife-film'
 import './wildlife.css'
 
 // The shore is the same 624 terrain as in Free Roam. The three encounters and
 // their positions on it are invented.
-// The last picture stands until Bettý has said all of her line.
-const bettyEnds=6.6
+/** The third print has flown into the album by then; Bettý speaks as soon as it is taken, and on over the leap. */
+const looked=.1
 export class Wildlife implements FieldMode {
   readonly play:WildlifePlay
   private readonly hud
@@ -48,7 +49,7 @@ export class Wildlife implements FieldMode {
       Shadows.prepare(this.photographer.root)
       ctx.root.add(this.photographer.root)
     }
-    this.words=new VisitClock(bettyEnds)
+    this.words=new VisitClock(looked)
     this.answer=new SoftAnswer(hz=>ctx.chime?.(hz))
     this.hud=new WildlifeHud(ctx,this.play)
     this.draw(0)
@@ -77,6 +78,11 @@ export class Wildlife implements FieldMode {
     }
     const event=this.play.update(dt,input,this.ctx.itemHeld)
     if(event==='caught') {
+      // The third picture is the whole album: whoever leaves before Bettý has said her line has it.
+      if(this.play.count===wildlifeCount) {
+        this.ctx.kit?.won(wildlifeCount)
+        farewell(this.ctx.kit,{id:'host-birds-outro-1',line:{speaker:'betty',text:wildlifeConversation(true)}})
+      }
       this.ctx.soundKit?.('camera',(c,out)=>new CameraClick(c,out))?.play()
       this.answer.play()
     } else this.answer.frame(dt)

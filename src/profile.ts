@@ -2,7 +2,7 @@ import { write } from './party/album'
 import { setGraphics, type Graphics, type Tier } from './graphics'
 import { readParts } from './parts'
 import { validBest, type StageBest } from './descent-timing'
-import { cars, makeTune, isTractor } from './cars'
+import { cars, hasBolt, makeTune, isTractor } from './cars'
 import { localGridSize } from './race'
 import { racingTracks } from './tracks'
 import type { Car, Track, Tune } from './types'
@@ -139,6 +139,7 @@ export function readProfile(raw: string|null, current: CourseVersion = courseVer
     Object.assign(t, readParts(c, saved))
     if (['street','rally','turbo'].includes(saved.kit)) t.kit = saved.kit
     for (const k of ['wing','neon'] as const) if(typeof saved[k] === 'boolean') t[k] = saved[k]
+    if (hasBolt(c) && typeof saved.bolt === 'boolean') t.bolt = saved.bolt
     // Older saves wrote every factory colour, even for cars never driven.
     // After the first save, yellow on a Lancer is a deliberate garage choice.
     const oldYellow = c.id==='lancer' && data.paintVersion==null && saved.paint==='#f7cc39'
@@ -238,8 +239,12 @@ export function ghostKey(car: Car, assisted: boolean) {
   return assisted ? 'assist:'+car.id : car.id
 }
 
+/** The circuit as this build races it, over its full distance. */
+export const onCourse = (track:Pick<Track,'id'|'at'|'length'|'laps'>) =>
+  racingTracks.some(t=>t.id===track.id && t.at===track.at && t.length===track.length && t.laps===track.laps)
+
 export function record(p: Profile, track: Track, car:Car, place:number, time:number, assisted=p.assist) {
-  if(!racingTracks.some(t=>t.id===track.id && t.at===track.at && t.length===track.length && t.laps===track.laps)) return false
+  if(!onCourse(track)) return false
   if(!Number.isInteger(place) || place<1 || place>localGridSize || !Number.isFinite(time) || time<=0) return false
   const results = circuitRecords(p, assisted)
   const best = results[track.id]

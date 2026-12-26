@@ -7,6 +7,7 @@ import { mountainView } from './tour-mountain'
 import { riverView } from './tour-river'
 import { coastView } from './tour-coast'
 import type { Stage } from './stage'
+import { advance, type Steps } from './steps'
 import type { Track } from './types'
 
 const stops = [
@@ -41,6 +42,8 @@ export class ValleyTour {
   private dirty = true
   private fade = 0
   private loaded = false
+  private loading?:Steps<void>
+  private asked = false
   readonly eye = new Vector3()
   private bar
   private veil
@@ -77,6 +80,8 @@ export class ValleyTour {
     if(delta) this.playing=false
     this.index=(this.index+delta+tourStops.length)%tourStops.length
     this.loaded=false
+    this.loading=undefined
+    this.asked=false
     this.elapsed=this.playing?0:seconds/2
     this.fade=this.playing?1:0
     this.veil.style.opacity='1'
@@ -84,10 +89,38 @@ export class ValleyTour {
     this.syncPlay()
   }
   save() {
+    // Behind the veil there is no view yet: the photo is taken as soon as it stands.
+    this.asked=!this.loaded
+    if(this.asked) return
     // A paused tour may have no retained WebGL drawing buffer.
     this.dirty=true
     this.draw(0)
+    this.shoot()
+  }
+  private shoot() {
     this.stage.savePhoto('sandur-'+this.track.id+'-'+Date.now()+'.jpg')
+  }
+  // The land and all that stands on it, then the view. The veil hides the stage meanwhile.
+  private *visit(stop:typeof tourStops[number]):Steps<void> {
+    const field=this.fields[this.index]
+    while(!field.prepare(6)) yield
+    field.activate()
+    yield* this.stage.visitSteps(stop.track,stop.light)
+    this.path=cameraPath(stop)
+  }
+  /** True once the view stands. */
+  private arrive(budgetMs:number) {
+    const stop=tourStops[this.index]
+    if(!this.loading) {
+      this.title.textContent=stop.name
+      this.race.textContent=tr('Race ','Keppa · ')+this.track.name
+      this.counter.textContent=String(this.index+1).padStart(2,'0')
+      this.segments.forEach((segment,i)=>segment.classList.toggle('current',i===this.index))
+      this.loading=this.visit(stop)
+    }
+    if(!advance(this.loading,budgetMs).done) return false
+    this.loading=undefined
+    return this.loaded=true
   }
   draw(dt:number) {
     if(this.elapsed>=seconds && this.playing && dt>0) {
@@ -95,15 +128,7 @@ export class ValleyTour {
       this.select(0)
     }
     if(!this.loaded) {
-      const stop=tourStops[this.index]
-      this.fields[this.index].activate()
-      this.stage.visit(this.track,stop.light)
-      this.path=cameraPath(stop)
-      this.title.textContent=stop.name
-      this.race.textContent=tr('Race ','Keppa · ')+this.track.name
-      this.counter.textContent=String(this.index+1).padStart(2,'0')
-      this.segments.forEach((segment,i)=>segment.classList.toggle('current',i===this.index))
-      this.loaded=true
+      if(!this.arrive(12)) return
       dt=0
     }
     // Prepare only the next stop. Manual skips take over the same job.
@@ -120,6 +145,10 @@ export class ValleyTour {
     this.bar.style.setProperty('--played',String(t))
     this.fade=this.playing?Math.max(0,this.fade-dt*2.7,1-(seconds-this.elapsed)*2.7):0
     this.veil.style.opacity=String(Math.min(1,this.fade))
+    if(this.asked) {
+      this.asked=false
+      this.shoot()
+    }
   }
   dispose() {
     this.fields.length=0

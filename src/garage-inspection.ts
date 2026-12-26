@@ -2,7 +2,7 @@ import { PointLight, Vector3 } from 'three'
 import type { VehicleModel } from './types'
 import type { Slot } from './garage'
 
-export type InspectionPart=Slot|'kit'|'paint'|'accent'|'neon'|''
+export type InspectionPart=Slot|'kit'|'paint'|'accent'|'bolt'|'neon'|''
 
 interface Pose { angle:number, zoom:number, y:number, z:number }
 
@@ -58,6 +58,7 @@ export class GarageInspection {
           this.target.set(-2.88,3.12,-1.15+2.81*pass)
           break
         case 'accent':
+        case 'bolt':
         case 'neon':
           pose.angle=-1.46+.126*arc
           pose.zoom=part==='neon' ? .944 : 1

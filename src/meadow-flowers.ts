@@ -5,6 +5,7 @@ import { crowd, herbs, herbsAt, mown, species, type Herb } from './meadow-herbs'
 import { planGLSL } from './meadow-plan'
 import { nearPlan } from './meadow-size'
 import { plant } from './meadow-plants'
+import { Beds, each, Seats, type Plants } from './planting'
 import { terrainFor } from './terrain-height'
 import type { Track } from './types'
 
@@ -20,7 +21,8 @@ const reach: Partial<Record<Herb, { far: number, plain?: number }>> = { lupine: 
 const usual = 26, plainFrom = 9
 /** Plants of one kind in one picture. */
 const room = 5200
-const each = 4
+/** Squares that are kept: some 800 lie round a lens. */
+const kept = 9000
 
 const vertexShader = /* glsl */`
   attribute vec4 tint;
@@ -98,10 +100,7 @@ const fragmentShader = /* glsl */`
   }
 `
 
-type Plants = readonly { readonly kind: number, readonly seats: Float32Array }[]
-/** What stands in one square, and how high it lies. Nothing is drawn of a square until it is sown. */
-type Bed = { readonly y: number, /** no farther than this can anything in it be seen */ readonly far: number, plants?: Plants }
-type Layer = { kind: number, geometry: T.InstancedBufferGeometry, seats: T.InstancedBufferAttribute, near: number, far: number, count: number, mesh: T.Mesh }
+type Layer = { kind: number, geometry: T.InstancedBufferGeometry, seats: Seats, near: number, far: number, mesh: T.Mesh }
 const box = new T.Box3()
 /** Squares round the lens, the nearest first. */
 function around(far: number) {
@@ -118,17 +117,14 @@ const inland = Math.max(...herbs.filter(kind => kind !== 'angelica').map(kind =>
 export class MeadowFlowers {
   readonly root = new T.Group()
   private readonly layers: Layer[] = []
-  private readonly beds = new Map<number, Bed>()
+  private readonly beds: Beds
   private readonly land
   private readonly origin: T.Vector2
-  private readonly river: number
   private readonly far: number
-  private readonly squares: ReturnType<typeof around>
 
   constructor(track: Track, shared: Record<string, T.IUniform>, defines: Record<string, number>) {
     this.land = terrainFor(track)
     this.origin = shared.origin.value
-    this.river = this.land.streams[0]?.width ?? 5
     this.root.name = 'Meadow | flowers'
     for (const kind of herbs) {
       const { far = usual, plain = plainFrom } = reach[kind] ?? {}
@@ -144,11 +140,11 @@ export class MeadowFlowers {
         mesh.name = 'Meadow | ' + kind
         mesh.frustumCulled = mesh.matrixAutoUpdate = false
         this.root.add(mesh)
-        this.layers.push({ kind: species.indexOf(kind), geometry, seats, near, far: end, count: 0, mesh })
+        this.layers.push({ kind: species.indexOf(kind), geometry, seats: new Seats(seats), near, far: end, mesh })
       }
     }
     this.far = Math.max(...this.layers.map(l => l.far))
-    this.squares = around(this.far)
+    this.beds = new Beds(tile, around(this.far), kept, () => this.far)
   }
 
   /** What stands in one square of the valley. The same every time. */
@@ -160,11 +156,11 @@ export class MeadowFlowers {
     const mid = (i + .5) * tile, across = (j + .5) * tile, height = land.height(mid, across)
     if (height < 3.2 || height > 200) return []
     // Within the reach of the queries a corner may still be nearer than the middle.
-    const road = land.roadEdge(mid, across), water = land.nearbyRiver(mid, across) - this.river, crop = mown(mid + origin.x, across + origin.y) ? 1 : 0
+    const road = land.roadEdge(mid, across), water = land.nearbyBank(mid, across), crop = mown(mid + origin.x, across + origin.y) ? 1 : 0
     // The drifts are wide enough to be read off every other metre.
     for (let b = 0; b < tile; b += 2) for (let a = 0; a < tile; a += 2) {
       const x = i * tile + a + 1, z = j * tile + b + 1
-      const edge = road > 22 ? 14 : Math.min(14, land.roadEdge(x, z)), bank = water > 14 ? 7 : Math.min(7, land.nearbyRiver(x, z) - this.river)
+      const edge = road > 22 ? 14 : Math.min(14, land.roadEdge(x, z)), bank = water > 14 ? 7 : Math.min(7, land.nearbyBank(x, z))
       if (edge < .3 || bank < 1.2) continue
       const share = herbsAt(x + origin.x, z + origin.y, { road: edge, river: bank, height, crop })
       for (const [n, kind] of herbs.entries()) {
@@ -178,20 +174,16 @@ export class MeadowFlowers {
 
   /** The plants this lens can see. fresh is how many new squares may be sown for one picture. */
   prepare(eye: T.Vector3, frustum: T.Frustum, company: (x: number, z: number, tile: number) => number, fresh = 5) {
-    const { layers, land, beds, far, squares } = this, i0 = Math.floor(eye.x / tile), j0 = Math.floor(eye.z / tile)
-    for (const layer of layers) layer.count = 0
-    if (beds.size > 9000) beds.clear()
-    for (const { i: di, j: dj } of squares) {
-      const i = i0 + di, j = j0 + dj, x = i * tile, z = j * tile
-      // Small enough for a whole number, and no two places of one valley share it.
-      const key = (i & 32767) * 32768 + (j & 32767)
-      let bed = beds.get(key)
-      if (bed?.plants && !bed.plants.length) continue
-      const away = Math.hypot(Math.max(x - eye.x, eye.x - x - tile, 0), Math.max(z - eye.z, eye.z - z - tile, 0))
-      if (away > (bed?.far ?? far)) continue
-      if (!bed) {
+    const { layers, land } = this
+    for (const { seats } of layers) seats.begin()
+    for (const bed of this.beds.round(eye.x, eye.z)) {
+      if (bed.plants?.length === 0) continue
+      const { x, z } = bed, dx = Math.max(x - eye.x, eye.x - x - tile, 0), dz = Math.max(z - eye.z, eye.z - z - tile, 0), away = Math.sqrt(dx * dx + dz * dz)
+      if (away > bed.far) continue
+      if (bed.y === undefined) {
         const mx = x + tile / 2, mz = z + tile / 2
-        beds.set(key, bed = { y: land.height(mx, mz), far: land.nearbyRiver(mx, mz) - this.river < 7 + tile ? far : inland })
+        bed.y = land.height(mx, mz)
+        if (land.nearbyBank(mx, mz) >= 7 + tile) bed.far = inland
         if (away > bed.far) continue
       }
       box.min.set(x - 1.4, bed.y - 5, z - 1.4)
@@ -199,24 +191,18 @@ export class MeadowFlowers {
       if (!frustum.intersectsBox(box)) continue
       if (!bed.plants) {
         if (fresh-- <= 0) continue
-        bed.plants = this.bed(i, j)
+        bed.plants = this.bed(bed.i, bed.j)
       }
       const guests = bed.plants.length ? company(x, z, tile) : 0
       for (const { kind, seats } of bed.plants) for (const layer of layers) {
         if (layer.kind !== kind || away > layer.far || away + tile * 1.42 < layer.near) continue
-        const n = Math.min(room - layer.count, seats.length / each), list = layer.seats.array as Float32Array, first = layer.count * each
-        list.set(n * each === seats.length ? seats : seats.subarray(0, n * each), first)
-        if (guests) for (let k = 0; k < n; k++) list[first + k * each + 2] += guests
-        layer.count += n
+        layer.seats.add(seats, guests)
       }
     }
-    for (const { geometry, seats, count, mesh } of layers) {
-      geometry.instanceCount = count
-      mesh.visible = count > 0
-      if (!count) continue
-      seats.clearUpdateRanges()
-      seats.addUpdateRange(0, count * each)
-      seats.needsUpdate = true
+    for (const { geometry, seats, mesh } of layers) {
+      seats.end()
+      geometry.instanceCount = seats.count
+      mesh.visible = seats.count > 0
     }
   }
 

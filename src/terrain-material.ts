@@ -149,6 +149,21 @@ const meadowShade = /* glsl */`
     #endif
     `
 
+/** The painted ground of Medium and Low seen from the air: dozens of tiles of its one noise picture lie in view at once, side by side like a wallpaper. Far away the same picture lies over itself, larger and turned, and the tiles no longer show (test/ground-tiles.test.ts). The fine stones, too small to be seen from there, give way to larger ones. */
+const farGround = /* glsl */`
+    vec2 widerUV = mat2(.267,-.964,.964,.267) * base / 283. + broad.gr;
+    vec2 coarseUV = (mat2(.939,.343,-.343,.939) * base + 130. * broad.rg + vec2(0.,.6) * p.y) / vec2(163.,271.);
+    vec2 widerX = dFdx(widerUV), widerY = dFdy(widerUV), coarseX = dFdx(coarseUV), coarseY = dFdy(coarseUV);
+    float aloft = smoothstep(90.,380.,range), lying = .8 * smoothstep(.90,.985,n.y);
+    if (aloft > 0.) {
+      vec4 wider = textureGrad(noiseMap,widerUV,widerX,widerY);
+      // Level heath lies calm from up there, as on High: what is left of a pattern shows least where there is least of it.
+      mottle = mix(mottle,average + (.72 - .42 * lying) * (mottle + wider - 2. * average),aloft);
+      rubble = mix(rubble,mix(textureGrad(noiseMap,coarseUV,coarseX,coarseY),average,.62 * lying),aloft);
+    }
+    // These three are drawn on the face of a cliff. On level ground they lie down as stripes from one end to the other.
+    gully = mix(gully,average,lying); scarp = mix(scarp,average,lying);`
+
 const terrainFragment = (detailed: boolean) => /* glsl */`
   uniform sampler2D noiseMap;
   uniform sampler2D outcrop;
@@ -317,8 +332,8 @@ const terrainFragment = (detailed: boolean) => /* glsl */`
     vec2 base = p.xz;${detailed ? hillsideNormal : ''}
 
     vec2 driftField = (texture2D(noiseMap, base / 1820.).rg - .5) * 112.;
-    vec4 broad = texture2D(noiseMap, mat2(.947,-.322,.322,.947) * (base + driftField) / 726.);
-    vec4 mottle = texture2D(noiseMap, mat2(.77,.638,-.638,.77) * (base / 118.) + broad.rg * .41);
+    vec4 broad = texture2D(noiseMap, mat2(.947,-.322,.322,.947) * (base + ${detailed ? '' : '2. * '}driftField) / 726.);
+    vec4 mottle = texture2D(noiseMap, mat2(.77,.638,-.638,.77) * (base / 118.) + broad.rg * ${detailed ? '.41' : '.70'});
     // Dissolve the tiled microtexture before its regular spacing becomes
     // visible across whole fields in daylight and high camera angles.
     vec4 average = vec4(.50,.423,.50,.50);
@@ -347,7 +362,7 @@ const terrainFragment = (detailed: boolean) => /* glsl */`
     // hillside breaks up the regular spacing of the horizontal rock strata.
     vec2 cut = mat2(.31,-.951,.951,.31) * base;
     cut.y += .49 * p.y;
-    vec4 rubble = texture2D(noiseMap, (cut + 23. * broad.gr + 3.7 * mottle.rg) / vec2(48.,82.));
+    vec4 rubble = texture2D(noiseMap, (cut + 23. * broad.gr + 3.7 * mottle.rg) / vec2(48.,82.));${detailed ? '' : farGround}
     float gritLight = (rubble.b - .5) * .64 + (rubble.a - .5) * .44 + (mottle.b - .5) * .37;
     ${detailed ? /* glsl */`
     // Raw white noise belongs to close stones. The same print used to
@@ -365,7 +380,7 @@ const terrainFragment = (detailed: boolean) => /* glsl */`
     vec4 joint = mix(texture2D(outcrop, vec2(alongFace.x, jointY) / vec2(192.,371.)),
                      texture2D(outcrop, vec2(alongFace.y, jointY) / vec2(146.,461.)),
                      (weight.x + .0001) / (weight.x + weight.y + .0002));
-    float sideLight = dot(moon.xz,vec2(-n.z,n.x)) * inversesqrt(weight.x + weight.y + .025);
+    ${detailed ? '' : 'joint = mix(joint,average,lying);\n    '}float sideLight = dot(moon.xz,vec2(-n.z,n.x)) * inversesqrt(weight.x + weight.y + .025);
     float stoneLight = joint.a - .5 + .69 * (joint.b - .5) * sideLight;${detailed ? '\n    stoneLight *= .41;' : ''}
     // Successive lava beds crop out in dark steps, broken at the gullies.
     // A thin sky-facing edge catches light above each shadowed face. Filter
@@ -471,7 +486,7 @@ const terrainFragment = (detailed: boolean) => /* glsl */`
     #elif defined(SUNSET)
       light = ${detailed ? 'vec3(.476,.472,.59) + .18 * faceNormal.y + sun * vec3(1.28,.67,.313)'
                     : 'vec3(.525,.517,.593) + .19 * n.y + sun * vec3(1.18,.588,.293)'};
-      meadow = mix(vec3(.192,.254,.179),vec3(.543,.441,.243),grass);
+      meadow = ${detailed ? 'mix(vec3(.192,.254,.179),vec3(.543,.441,.243),grass)' : '// The blue sky overhead still reaches the grass, or it was brown.\n        mix(vec3(.205,.290,.245),vec3(.560,.500,.335),grass)'};
       basalt *= vec3(1.93,1.63,1.36);
       ice *= vec3(1.06,.965,.898);
     #elif defined(RAIN)
@@ -634,6 +649,9 @@ const terrainFragment = (detailed: boolean) => /* glsl */`
       float crumble = 3.6 * (turf.r - .5) + 2.3 * veins + 1.5 * gritLight + .35 * (grit.a - .5);
       bank = 1. - smoothstep(2.5,5.5,coverage.z + clamp(crumble,-1.3,1.3) - 1.2 * steep);
     #endif
+    // From the air one sees how far out the river has laid its stones: ragged tongues, not a rim as wide as a wall.
+    float overhead = smoothstep(.10,.35,(cameraPosition.y - point.y) / range) * smoothstep(40.,90.,range);
+    bank = max(bank, overhead * smoothstep(1.5,3.,coverage.y) * (1. - smoothstep(5.2,6.9,coverage.z + 3.4 * (mottle.r - .5) + 2.6 * (broad.g - .43))));
     float gravel = max(bank, 1. - smoothstep(.2, 1.48, coverage.y + turf.g * .46));
     gravel = max(gravel, 1. - smoothstep(2.7,4.8,p.y + (mottle.r - .5) * 5.));
     vec3 shale = vec3(.15,.182,.212) * (.19 + .61 * turf.g + grit.a * .76 + grit.b * .45);

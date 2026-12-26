@@ -12,8 +12,12 @@ export interface GuideStep {
   /** The key that does it, and how: held down, or tapped. */
   readonly key?:Key|'left'|'right'|'steer'
   readonly press?:'hold'|'tap'
+  /** A picture above the cap, when the key means something else than go: an <svg>. */
+  readonly over?:string
   /** Whose work it is, when it is not the same for both. */
   readonly seat?:'driver'|'helper'
+  /** Who has the left of the two signs, where the two keep their sides whoever drives. */
+  readonly left?:'driver'|'helper'
   /** It comes back because nobody has pressed for a while: the hand comes with it at once. */
   readonly waited?:boolean
   /** Where in the valley it is to be done. The sign itself always stands low in the middle. */
@@ -109,7 +113,9 @@ export class MissionGuide {
   }
   /** It went forward: the clock begins anew. */
   did() {this.idle=0}
-  clear() {
+  /** forget: also the pedal that would come back by itself. */
+  clear(forget=false) {
+    if(forget)this.pedal=undefined
     for(const shell of this.shells)shell.removeFromParent()
     this.shells.length=0
     this.ghost?.removeFromParent()
@@ -153,8 +159,11 @@ export class MissionGuide {
       if(on)step.move?.(clamp(u),this.ghost)
     }
     if(playing&&level>2)step.auto?.(dt)
-    this.sign?.show(playing&&!!step.key,{press:step.press,hand:alone||step.waited||this.idle>=patience},step.seat,this.label)
+    this.sign?.show(playing&&!!step.key,{press:step.press,over:step.over,hand:alone||step.waited||this.idle>=patience},this.side(step.seat),this.named)
   }
+  /** The place of a sign for a seat, and the seat of a sign at a place: the same turn both ways. */
+  private readonly side=(seat?:'driver'|'helper')=>this.step_?.left==='helper'&&seat?seat==='driver'?'helper':'driver':seat
+  private readonly named=(seat?:'driver'|'helper')=>this.label(this.side(seat))
   private readonly label=(seat?:'driver'|'helper',key=this.step_?.key)=>{
     if(!key)return ''
     if(key!=='left'&&key!=='right'&&key!=='steer')return this.ctx.hint?.(key,seat)??''

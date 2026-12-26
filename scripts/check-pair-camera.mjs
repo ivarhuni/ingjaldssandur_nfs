@@ -2,6 +2,7 @@
 // can change it from the pause menu without touching the one a driver alone uses.
 import assert from 'node:assert/strict'
 import { checkRenderer } from './check-renderer.mjs'
+import { menuRows } from './menu-rows.mjs'
 
 await checkRenderer('pair-camera',async({page,action,screen,shot,profile})=>{
   await page.evaluate(()=>localStorage.setItem('need-for-sandur.v1',JSON.stringify({camera:3,split:'side',assist:true,quality:'high'})))
@@ -17,14 +18,18 @@ await checkRenderer('pair-camera',async({page,action,screen,shot,profile})=>{
   await shot('race')
   await page.keyboard.press('Escape')
   await screen('pause')
-  await page.locator('#ui [data-act="settings"]').first().click()
+  const menu=menuRows(page)
+  await menu.on('pause')
+  // The camera is in the pause itself, and the same one is in Settings.
+  assert.match(await menu.value('camera'),/^(Chase|Elta)$/)
+  await menu.turn('camera')
+  await page.waitForFunction(()=>/Wide chase|Víð sýn/.test(document.querySelector('#shore [data-row="camera"] .sl-value')?.textContent ?? ''))
+  await shot('pause')
+  await action('settings').click()
   await screen('settings')
-  const row=page.locator('#ui [data-row="camera"]')
-  assert.match(await row.innerText(),/Chase|Elta/i)
-  assert.match(await page.locator('#ui [data-row="gearbox"]').innerText(),/Automatic|Sjálfskipt/i)
+  assert.match(await menu.value('camera'),/^(Wide chase|Víð sýn)$/)
+  assert.match(await menu.says('gearbox'),/Automatic · Split screen|Sjálfskipt · Skiptur skjár/)
   await shot('settings')
-  await row.locator('[data-delta="1"]').click()
-  await page.waitForFunction(()=>/Wide chase|Víð sýn/i.test(document.querySelector('#ui [data-row="camera"]')?.textContent ?? ''))
   await page.waitForTimeout(600)
   const saved=await profile()
   assert.deepEqual([saved.camera,saved.pairCamera,saved.cameraVersion],[0,1,1])

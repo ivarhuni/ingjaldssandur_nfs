@@ -60,6 +60,7 @@ function seaGeometry(land: Land) {
   mesh.setAttribute('normal', new T.BufferAttribute(up, 3, true))
   mesh.setAttribute('lie', new T.Float32BufferAttribute(lies, 3))
   mesh.setIndex(indices)
+  mesh.userData.lanes = rows
   return mesh
 }
 
@@ -234,6 +235,7 @@ export function seaMesh(land: Land, light: SkyLight, winter: boolean, time: T.IU
   }
   const mesh = new T.Mesh(seaGeometry(land), material)
   mesh.name = 'Önundarfjörður | open water'
+  mesh.userData.lanes = mesh.geometry.userData.lanes
   mesh.receiveShadow = true
   mesh.frustumCulled = false
   return mesh

@@ -249,6 +249,7 @@ export function cupDrive(ctx:FieldContext){
           }else{
             const won=rank([ctx.car,...guests()],orders)[0].player
             finishRung(2,won)
+            ctx.kit?.won()
             panel.remove();radio.stop();after=0
             words=farewell(won)
             radio=transmission(ctx,words.lines,words.total)

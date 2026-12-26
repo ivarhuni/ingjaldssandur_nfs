@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import brand from '../desktop/brand.cjs'
 import { playTown } from './town-debris.mjs'
 import { homeShown, watchHome } from './home-first.mjs'
+import { inHand, menuRows, rowOf } from './menu-rows.mjs'
 
 const scratch=await mkdtemp(join(tmpdir(),'sandur-test-'))
 const executablePath=resolve('release/need-for-sandur-darwin-arm64/need-for-sandur.app/Contents/MacOS/need-for-sandur')
@@ -25,7 +26,7 @@ try {
       await page.locator('[data-act="events"]').first().click()
       await page.waitForSelector('body[data-screen="events"] #ui [data-act="'+a+'"]')
     }
-    await page.locator('[data-act="'+a+'"]').first().click()
+    await page.locator(rowOf(a)).first().click()
     // A mode with a second local seat asks for the player count first.
     if(['cup','race','map','story'].includes(a) && await page.evaluate(()=>document.body.dataset.screen==='players'))
       await page.locator('[data-act="players-'+players+'"]').click()
@@ -54,7 +55,7 @@ try {
   await screen('settings')
   await switchLanguage('is','Stillingar')
   await switchLanguage('en','Settings')
-  assert.equal(await page.evaluate(()=>document.activeElement.dataset.act),(await homeShown(page)).firstCard)
+  assert.equal(await page.evaluate(inHand),(await homeShown(page)).firstCard)
   assert.equal(await page.title(),brand.title)
   const identity=await app.evaluate(({app,BrowserWindow})=>({
     title:BrowserWindow.getAllWindows()[0].getTitle(),name:app.getName(),
@@ -87,7 +88,7 @@ try {
   await page.waitForFunction(()=>document.querySelector('.selector').textContent.includes('135 Redline'))
   await click('race')
   await screen('driver')
-  assert.equal(await page.evaluate(()=>document.activeElement.dataset.act),'driver-confirm')
+  assert.equal(await page.evaluate(inHand),'driver-confirm')
   await page.screenshot({path:'.studio/mac/driver.jpg',quality:93})
   // On a Mac that has never drawn this game the first race compiles every Metal
   // pipeline, which took 34 s on 2026-12-24. The time is printed, so that it is seen.
@@ -121,9 +122,12 @@ try {
   await click('settings')
   await click('quality')
   await screen('graphics')
-  assert.equal(await page.locator('[data-tier].chosen').getAttribute('data-tier'),'high')
-  await page.locator('[data-tier="low"]').click()
-  assert.equal(await page.locator('[data-tier].chosen').getAttribute('data-tier'),'low')
+  const menu=menuRows(page)
+  assert.equal(await menu.value('preset'),'High')
+  for(const next of ['Medium','Low']) {
+    await menu.turn('preset',-1)
+    await page.waitForFunction(next=>document.querySelector('#shore [data-row="preset"] .sl-value b')?.textContent===next,next)
+  }
   await click('back')
   await screen('settings')
   await click('back')

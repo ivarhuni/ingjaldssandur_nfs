@@ -264,7 +264,7 @@ const coat = /* glsl */`
   #include <opaque_fragment>
 `
 
-export function captureSky(renderer:T.WebGLRenderer, sky:T.Group) { return drain(photographSky(renderer,sky)).cube }
+export function* captureSky(renderer:T.WebGLRenderer, sky:T.Group) { return (yield* photographSky(renderer,sky)).cube }
 /** How many frames a changing sky waits between two pictures of itself. */
 const skyRest = 75
 function* photographSky(renderer:T.WebGLRenderer, sky:T.Group):Steps<{cube:T.WebGLCubeRenderTarget, follow():void}> {

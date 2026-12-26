@@ -82,6 +82,8 @@ export class WorldSound {
   // A scene that plays inside a building says so: room('barn'), and room() to
   // step out again.
   room(id?: RoomId) { this.forced = id }
+  /** How far a mission stands under a roof of its own, 0 to 1. */
+  roofed = 0
   // The last page of an adventure waits in silence. A new drive, or the menu, brings the valley back.
   still(on: boolean) { this.ambience.silence(on, this.s.ctx.currentTime) }
   // 0 to 1, for whatever else the wind or the rain moves.
@@ -200,7 +202,8 @@ export class WorldSound {
     if (t - this.lastRace < .25) return
     this.spot.zone = undefined
     this.spot.room = 'valley'
-    this.spot.shelter = this.spot.curtain = 0
+    this.spot.curtain = 0
+    this.spot.shelter = this.roofed
     this.gale(road ?? this.road, rain)
     if (t < this.next) return
     this.next = t + .05

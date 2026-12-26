@@ -11,22 +11,28 @@ export interface Act {
   readonly secs: number
   /** Nobody has to hold anything: people walk, the lens travels. */
   readonly alone?: true
+  /** So many of its seconds go by in one of ours: the second time his hands know the work. */
+  readonly quick?: number
 }
-export type ActId = 'white-1' | 'turn-1' | 'white-2' | 'away-1' | 'brown-1' | 'turn-2' | 'brown-2' | 'away-2' | 'kitchen' | 'spin-1' | 'spin-2' | 'samples' | 'pick' | 'needles' | 'knit' | 'dressing' | 'dress' | 'sleeves' | 'outside' | 'still'
+export type ActId = 'white-1' | 'turn-1' | 'white-2' | 'away-1' | 'brown-1' | 'turn-2' | 'brown-2' | 'away-2' | 'kitchen' | 'spin-1' | 'spin-2' | 'samples' | 'pick' | 'needles' | 'knit' | 'dressing' | 'dress' | 'sleeves'
 const knitSeconds = 55
+/** The brown ewe is still on her way to the rack when the lens turns to the window: seconds into her walk. */
+export const leaves = 3.2
 export const acts: readonly Act[] = [
-  { id: 'white-1', part: 1, secs: flankSeconds }, { id: 'turn-1', part: 1, secs: 3.4, alone: true }, { id: 'white-2', part: 1, secs: flankSeconds }, { id: 'away-1', part: 1, secs: 9.2, alone: true },
-  { id: 'brown-1', part: 1, secs: flankSeconds }, { id: 'turn-2', part: 1, secs: 3.4, alone: true }, { id: 'brown-2', part: 1, secs: flankSeconds }, { id: 'away-2', part: 1, secs: 4.6, alone: true },
-  { id: 'kitchen', part: 2, secs: 4.0, alone: true }, { id: 'spin-1', part: 2, secs: 15 }, { id: 'spin-2', part: 2, secs: 15 },
-  { id: 'samples', part: 3, secs: 2.8, alone: true }, { id: 'pick', part: 3, secs: 24, alone: true }, { id: 'needles', part: 3, secs: 3.0, alone: true }, { id: 'knit', part: 3, secs: knitSeconds },
-  { id: 'dressing', part: 4, secs: 3.8, alone: true }, { id: 'dress', part: 4, secs: 5.2 }, { id: 'sleeves', part: 4, secs: 3.4, alone: true }, { id: 'outside', part: 4, secs: 7.4, alone: true }, { id: 'still', part: 4, secs: 4.2, alone: true },
+  { id: 'white-1', part: 1, secs: flankSeconds, quick: 1.15 }, { id: 'turn-1', part: 1, secs: 3.4, alone: true, quick: 1.2 }, { id: 'white-2', part: 1, secs: flankSeconds, quick: 1.25 }, { id: 'away-1', part: 1, secs: 9.2, alone: true, quick: 1.3 },
+  { id: 'brown-1', part: 1, secs: flankSeconds, quick: 1.5 }, { id: 'turn-2', part: 1, secs: 3.4, alone: true, quick: 1.3 }, { id: 'brown-2', part: 1, secs: flankSeconds, quick: 1.5 }, { id: 'away-2', part: 1, secs: leaves, alone: true },
+  { id: 'kitchen', part: 2, secs: 4.0, alone: true }, { id: 'spin-1', part: 2, secs: 15, quick: 1.25 }, { id: 'spin-2', part: 2, secs: 15, quick: 1.5 },
+  { id: 'samples', part: 3, secs: 2.8, alone: true }, { id: 'pick', part: 3, secs: 24, alone: true }, { id: 'needles', part: 3, secs: 3.0, alone: true }, { id: 'knit', part: 3, secs: knitSeconds, quick: 1.2 },
+  { id: 'dressing', part: 4, secs: 3.8, alone: true }, { id: 'dress', part: 4, secs: 5.2 }, { id: 'sleeves', part: 4, secs: 1.8, alone: true },
 ]
+/** The plain rows of the body run quicker still, until the pattern begins. */
+const plainRows = 32, plainly = 1.8
 /** The last work of each part. One soft answer follows it. */
 const lasts: ReadonlySet<ActId> = new Set(['brown-2', 'spin-2', 'knit', 'dress'])
 /** Where somebody comes in who begins a part anew: at its work, not on the way there. The samples are the exception, the lens has to walk up to them. */
 export const starts = (['white-1', 'spin-1', 'samples', 'dress'] as const).map(id => acts.findIndex(a => a.id === id))
-/** The choice of the yoke: how long each one is lit, when all three have been, and how long the one he took stays in the light. */
-export const lit = 2, seen = 3 * lit, taken = .9
+/** The choice of the yoke: how long each one is lit in the first round and after it, when all three have been, and how long the one he took stays in the light. */
+export const first = 1.4, lit = 2, seen = 3 * first, taken = .9
 
 type Yoke = 0 | 1 | 2
 export interface Hands { /** The first seat's W, and the second's when two play. */ first: boolean; second?: boolean; steer: number }
@@ -72,7 +78,7 @@ export class Work {
     const { act } = this, press = hands.first || !!hands.second
     let speed: number
     if (act.alone) {
-      speed = 1
+      speed = act.quick ?? 1
       if (act.id === 'pick') this.pick(dt, press, hands.steer)
       this.pace = 1
     } else {
@@ -85,7 +91,7 @@ export class Work {
       const goal = hands.first ? hands.second ? 1.12 : 1 : hands.second ? .7 : this.idle > 20 ? .55 : 0
       this.pace += (goal - this.pace) * (1 - Math.exp(-dt * (goal > this.pace ? 5 : 9)))
       if (!goal && this.pace < .02) this.pace = 0
-      speed = this.pace
+      speed = this.pace * (act.id === 'knit' && this.t < plainRows ? plainly : act.quick ?? 1)
     }
     const step = Math.min(dt * speed, act.secs - this.t)
     this.t += dt * speed
@@ -105,7 +111,8 @@ export class Work {
     this.steered = now
     if (fresh) this.wish = this.yoke
     this.since_ += dt
-    if (!this.byHand && this.since_ > lit) { this.since_ -= lit; this.yoke = (this.yoke + 1) % 3 as Yoke }
+    const turn = t < seen + .1 ? first : lit
+    if (!this.byHand && this.since_ > turn) { this.since_ -= turn; this.yoke = (this.yoke + 1) % 3 as Yoke }
     if (this.byHand && !press && this.since_ > 6) { this.byHand = false; this.since_ = 0 }
     if (t < seen || !(press && (!this.byHand || this.since_ > .8) || this.wish !== undefined || this.quiet > 20)) return
     this.yoke = this.wish ?? this.yoke

@@ -106,7 +106,7 @@ function reflect(vertex, fragment) {
 }
 
 export class StubGL {
-  counts = { links: 0, draws: 0, bufferData: 0, bufferBytes: 0, texImage: 0, programsDeleted: 0, buffersDeleted: 0 }
+  counts = { links: 0, draws: 0, bufferData: 0, bufferBytes: 0, texImage: 0, programsDeleted: 0, buffersDeleted: 0, vaos: 0, vaosDeleted: 0 }
   /** One entry per draw while recording is on. */
   draws = []
   recording = false
@@ -232,9 +232,9 @@ export class StubGL {
     buffer.hash = buffer.parts = undefined
   }
   deleteBuffer() { this.counts.buffersDeleted++ }
-  createVertexArray() { return { attributes: new Map(), index: null } }
+  createVertexArray() { this.counts.vaos++; return { attributes: new Map(), index: null } }
   bindVertexArray(vao) { this.vao = vao ?? this.defaultVao }
-  deleteVertexArray() {}
+  deleteVertexArray() { this.counts.vaosDeleted++ }
   enableVertexAttribArray(i) { if (this.record) this.#slot(i).on = true }
   disableVertexAttribArray(i) { if (this.record) this.#slot(i).on = false }
   #slot(i) {

@@ -185,6 +185,23 @@ test('a part that leaves its car or changes its shape is not cast from the old p
   assert.ok(batched(casters).length < before - 2)
 })
 
+test('a rival beside the lens on Medium keeps his place in the batch', () => {
+  activateGraphics({ quality: 'medium' })
+  const { models, roots, detail } = grid(), distant = models[1].root.getObjectByName('Distant rival') as T.Mesh
+  for (const [i, car] of models.entries()) car.root.position.x = i * 60
+  detail.follow(models)
+  const casters = new CarCasters(roots)
+  casters.follow()
+  const before = batched(casters).length, far = distant.geometry
+  assert.ok(detail.fade(models[1], .5))
+  assert.notEqual(distant.geometry, far)
+  casters.follow()
+  assert.deepEqual([batched(casters).length, distant.castShadow], [before, false], 'he casts on his own from now on')
+  detail.whole()
+  casters.follow()
+  assert.deepEqual([distant.geometry, batched(casters).length], [far, before])
+})
+
 test('returning a car to the pool restores exactly its original casters', () => {
   const wheel = new T.Mesh(new T.BoxGeometry(), new T.MeshStandardMaterial())
   const accent = wheel.clone()

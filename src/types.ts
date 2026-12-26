@@ -23,6 +23,8 @@ export interface Tune extends Parts {
  wing:boolean
  neon:boolean
  kit:'street'|'rally'|'turbo'
+ /** The lightning of the painted Mazda, for the CX-30 alone (src/bolt-livery.ts). */
+ bolt?:boolean
 }
 type LensPair = [halfSpan:number, height:number, z:number]
 export interface Vehicle {

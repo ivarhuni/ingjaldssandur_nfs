@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { linkAhead } from './link-ahead'
 
 // Places where no grass stands for as long as something is there: a slab of concrete, a
 // lawn that has just been cut, a yard full of people. The map the grass grows from
@@ -49,7 +50,7 @@ export function printClearings(renderer: T.WebGLRenderer, camera: T.Camera) {
   sheet ??= make()
   const { scene, mesh } = sheet
   // The first map of a valley is printed behind the loading screen. Whoever clears a place while people play finds the program there.
-  if (!linked.has(renderer)) { linked.add(renderer); renderer.compile(scene, camera) }
+  if (!linked.has(renderer)) { linked.add(renderer); linkAhead(renderer, scene, camera) }
   if (!list.size) return
   if (sheet.turn !== clearings.turn) {
     sheet.turn = clearings.turn

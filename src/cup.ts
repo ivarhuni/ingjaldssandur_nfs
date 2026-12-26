@@ -186,7 +186,7 @@ export class Cup {
   private stored = false
 
   constructor(car: Car, route: readonly Track[] = defaultCup(), readonly level:Profile['level']='rookie',
-      readonly champion=false, secondCar?:Car, secondDriver?:string, private readonly driver?:DriverId) {
+      readonly champion=false, secondCar?:Car, secondDriver?:string, private driver?:DriverId) {
     if (champion && (level!=='pro' || secondCar)) throw new RangeError('The champion rematch requires solo Pro')
     this.split = !!secondCar
     if (secondDriver !== undefined) {
@@ -226,6 +226,8 @@ export class Cup {
     return JSON.stringify({
       version: this.split ? 4 : legacy ? 1 : 3, route: this.route.map(t => t.id), field,
       secondCar:this.secondCar?.id, secondDriver:this.secondDriver,
+      // Who sits in the first seat. Up to 1.7.0 nobody was written, and those builds pass over it.
+      driver:this.driver,
       champion:this.champion || undefined,
       results: legacy ? this.results.map(order => order.map(seat => field[seat])) : this.results,
       earlierPlaces: legacy || this.earlierPlaces.length ? this.earlierPlaces : undefined,
@@ -254,7 +256,7 @@ export class Cup {
     if (!raw) return
     try {
       const { version, route, field, results, retries, level=fallback, times, champion=false,
-        earlierPlaces, courseVersions, secondCar, secondDriver, grudges } = JSON.parse(raw) ?? {}
+        earlierPlaces, courseVersions, secondCar, secondDriver, driver, grudges } = JSON.parse(raw) ?? {}
       const legacy = version === 1
       const expanded = version === 2
       const split = version === 4
@@ -346,6 +348,8 @@ export class Cup {
       // An older save remembers no quarrel.
       if (Array.isArray(grudges) && cup.field.length === grid.length)
         cup.grudges.push(...orders.map((_, i) => Number.isInteger(grudges[i]) && grudges[i] > 0 && grudges[i] < grid.length ? grudges[i] : 0))
+      // A name this build does not know costs nobody the Cup.
+      cup.driver = drivers.find(d => d.id === driver)?.id
       cup.layout = current
       cup.index = results.length
       cup.retryCount = retries
@@ -364,6 +368,10 @@ export class Cup {
   get raceTrack(): Track { return { ...this.track, laps:cupLaps } }
   get player() { return this.field[0] }
   get secondDriver() { return this.coDriver }
+  /** Who drove last in the first seat, where the save knows it. */
+  get firstDriver() { return this.driver }
+  /** Whoever goes on with the Cup is written into the following checkpoint. */
+  setFirstDriver(id: DriverId) { this.driver = id }
   // P1 may have chosen the previous P2 portrait before resuming. Keep the
   // replacement identity used on the HUD for the following checkpoint too.
   setSecondDriver(id: DriverId) {

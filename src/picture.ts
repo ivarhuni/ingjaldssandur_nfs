@@ -7,6 +7,7 @@ import { gradeShader, gradeUniforms } from './grade'
 import { transferGLSL } from './hdr'
 import { LateLight, lateUniforms } from './late-light'
 import { oneDistance, plainLight } from './light-formats'
+import { forMap, linkAhead } from './link-ahead'
 import { toneCurveGLSL } from './tone-curve'
 import { maxBodies, type Moving } from './camera-motion'
 
@@ -583,6 +584,14 @@ export class Picture {
   // Until the first picture is done. That one is drawn behind the loading screen
   // and goes through every pass, so none has to link when it is first needed.
   private fresh = true
+
+  /** Hands every pass to the driver, while nobody waits for one of them. */
+  link(r: T.WebGLRenderer) {
+    const lens = new T.Camera(), compile = (q: Quad) => { linkAhead(r, (q as unknown as { _mesh: T.Mesh })._mesh, lens, undefined, 'a pass of the picture') }
+    forMap(r, () => { for (const q of this.quads) if (q !== this.present) compile(q) })
+    r.setRenderTarget(null)
+    compile(this.present)
+  }
 
   /** Turn the resolved light into the picture on the canvas. Set no target: this restores the canvas itself. */
   draw(r: T.WebGLRenderer, lenses: readonly Eye[], divide: Seam = whole) {

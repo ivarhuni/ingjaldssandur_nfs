@@ -5,16 +5,22 @@ import { approach as leadIn, bridge, descentWidth, isDescent, lowerHairpin, road
 import { gardenEast, gardenEnd } from './brekka-garden'
 import { parcels } from './farm-parcels'
 import { coastline, rivers, ain, merkislaekur } from './terrain-hydrography'
+import { roundCourse, type Bend } from './water/course'
+import { drawnSteps } from './water/drawn'
+import { StreamLine, type Still } from './water/level'
 import type { Track } from './types'
 import type { Steps } from './steps'
 import { roughGround } from './rough-ground'
-import { carved, carvedBy } from './ground/valley-relief'
+import { carved, carvedBy, landReady } from './ground/valley-relief'
 
 const terrainShoulder = 2
+/** Gravel that the river lays so much higher than the ground goes through the doors of a car: nobody stands there. A lower bar only takes the wheels. */
+const buried = .35
 
 type Point = { x: number, y: number, z: number }
-type Segment = Point & { dx: number, dy: number, dz: number, scale: number, width: number, brook: boolean }
-type Hit = { distance: number, y: number, width: number, brook: boolean }
+type Segment = Point & { dx: number, dy: number, dz: number, scale: number, width: number, brook: boolean, wider: number, turn: number, turning: number, usual: number }
+/** width: half of it, here. usual: half of it on the whole of this stream. inside: 1 on the point of gravel inside a bend, 0 on a straight, -1 where the water digs. */
+type Hit = { distance: number, y: number, width: number, brook: boolean, usual: number, inside: number }
 const clamp = (x: number) => Math.min(1, Math.max(0, x))
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 const smooth = (a: number, b: number, x: number) => {
@@ -36,12 +42,12 @@ function segments(radius: number, binSize = 32) {
   // Interleave negative and positive bins in ordinary array slots.
   const slot = (i: number) => i < 0 ? -i * 2 - 1 : i * 2
 
-  function add(points: Point[], halfWidth: number | ((i: number) => number), brook = false) {
+  function add(points: readonly (Point & Partial<Bend>)[], halfWidth: number | ((i: number) => number), brook = false) {
     for (let i = 1; i < points.length; i++) {
       const a = points[i-1], b = points[i]
-      const width = typeof halfWidth === 'number' ? halfWidth : halfWidth(i)
+      const usual = typeof halfWidth === 'number' ? halfWidth : halfWidth(i), width = a.width ?? usual, turn = a.turn ?? 0
       const dx = b.x - a.x, dz = b.z - a.z
-      const line = { x: a.x, y: a.y, z: a.z, dx, dy: b.y - a.y, dz, scale: 1 / (dx * dx + dz * dz), width, brook }
+      const line = { x: a.x, y: a.y, z: a.z, dx, dy: b.y - a.y, dz, scale: 1 / (dx * dx + dz * dz), width, brook, wider: (b.width ?? usual) - width, turn, turning: (b.turn ?? 0) - turn, usual }
       const previous = i > 1 ? all[all.length - 1] : undefined
       all.push(line)
       // The centre projection plus or minus reach contains the projections
@@ -69,14 +75,14 @@ function segments(radius: number, binSize = 32) {
 
   // Empty bins are common on the plateaus. The same miss is safe to
   // share because callers only read the result.
-  const empty: Hit = { distance: Infinity, y: 0, width: 0, brook: false }
+  const empty: Hit = { distance: Infinity, y: 0, width: 0, brook: false, usual: 0, inside: 0 }
   function nearest(x: number, z: number, exact = false): Hit {
     let lines = bins[slot(cell(x))]?.[slot(cell(z))]?.lines
     if (!lines) {
       if (!exact) return empty
       lines = all
     }
-    let distance = Infinity, y = 0, width = 0, brook = false
+    let distance = Infinity, y = 0, width = 0, brook = false, usual = 0, inside = 0
     // Keep the candidate scan local to avoid a closure per terrain sample.
     // A hit beyond the bin radius may miss a closer segment in another bin.
     for (;;) {
@@ -88,13 +94,17 @@ function segments(radius: number, binSize = 32) {
         if (d >= distance) continue
         distance = d
         y = s.y + t * s.dy
-        width = s.width
+        width = s.width + t * s.wider
         brook = s.brook
+        usual = s.usual
+        inside = s.turn || s.turning ? (s.turn + t * s.turning) * Math.sign(s.dx * pz - s.dz * px) : 0
       }
       if (!exact || distance <= radius * radius || lines === all) break
       lines = all
     }
-    return { distance: Math.sqrt(distance), y, width, brook }
+    distance = Math.sqrt(distance)
+    // Over the middle of the stream one side goes over into the other.
+    return { distance, y, width, brook, usual, inside: inside * Math.min(1, distance / 3) }
   }
   return { add, nearest }
 }
@@ -267,9 +277,21 @@ function buildSurface(track: Track, cut: boolean) {
   const shoreline = (x: number) => -coast(x, 0) - foreshore(lon(x))
 
   const channel = segments(45)
-  const streams = rivers.map(path => {
+  // Where a river keeps to the survey: by every road, by the strip, and at places of the stories (metres from the valley's own origin):
+  // the ford of the round-up and the three stones the two of them fish from (shepherd-land.ts, fishing.ts).
+  const kept = [[166.7, 682, 13, 13], [135.7, 574.8, 44, 26], [258.6, 817.6, 44, 26], [400.3, 1536.2, 44, 26]].map(([x, z, r, on]) => ({ x: x - (track.lon + 23.69) * 45400, z: z - (66.04 - track.lat) * 111500, r, on }))
+  const free = (x: number, z: number) => {
+    const route = road.nearest(x, z)
+    let held = smooth(18, 34, route.distance - route.width) * smooth(20, 40, stripOffset(x, z)) * smooth(8, 24, yard(x, z).distance)
+    for (const p of kept) held *= smooth(p.r, p.r + p.on, Math.hypot(x - p.x, z - p.z))
+    return held
+  }
+  // The round-up wades through the first of them. Its water lies level from bank to bank, on every machine.
+  const still: Still[] = [{ x: kept[0].x, z: kept[0].z, r: 15, on: 12 }]
+  const surveyed: Point[] = [], rounded: Point[] = []
+  const streams = rivers.map((path, stream) => {
     const width = path === ain ? 6 : 3.2
-    const points: Point[] = []
+    let points: (Point & Partial<Bend>)[] = []
     const nodes = path.map(local)
     if (path === ain) {
       if (deck) {
@@ -323,6 +345,16 @@ function buildSurface(track: Track, cut: boolean) {
       }
     }
 
+    // Where a side stream comes in, the river it runs into may lie a few metres from the survey by now.
+    const mouth = surveyed.findIndex(p => Math.hypot(p.x - points[0].x, p.z - points[0].z) < .5)
+    const brook = path === merkislaekur
+    if (!brook) {
+      surveyed.push(...points)
+      if (mouth >= 0) points[0] = { ...points[0], x: rounded[mouth].x, z: rounded[mouth].z }
+      points = roundCourse(points, width, free)
+      rounded.push(...points)
+    } else if (mouth >= 0) points[0] = { ...points[0], x: rounded[mouth].x, z: rounded[mouth].z }
+
     // The surveyed lines run from mouth to source. Remove DEM jitter, and
     // tie each tributary to the parent stream at its actual confluence.
     const first = points[0]
@@ -339,9 +371,8 @@ function buildSurface(track: Track, cut: boolean) {
       const weight = smooth(0, 9, i)
       points[i].y = mix(outlet, (profile[i-1] + profile[i] * 2 + profile[i+1]) / 4, weight)
     }
-    const brook = path === merkislaekur
     channel.add(points, width, brook)
-    return { points, width, brook }
+    return { points, width, brook, line: new StreamLine(points, width, stream, still) }
   })
 
   const heath = roughGround(track)
@@ -351,9 +382,9 @@ function buildSurface(track: Track, cut: boolean) {
     const beach = strand < 40 ? sandAt(lo) : 0
     const river = channel.nearest(x, z)
     const route = road.nearest(x, z)
-    // A 6 m channel widened by 22% cannot reach a bank under 10 m
-    // from a point at least 18 m from its centreline.
-    const widthVariation = river.distance < 18
+    // A 6 m channel, 42% wider in a pool and 22% on top of that, cannot
+    // reach a bank under 10 m from a point at least 22 m from its centreline.
+    const widthVariation = river.distance < 22
       ? .13 * Math.sin(lo * 1650 + la * 3100) + .09 * Math.cos(la * 7400)
       : 0
     const nearDeck = deck && Math.abs(x - deck.position.x) < 24 && Math.abs(z - deck.position.z) < 24
@@ -422,7 +453,9 @@ function buildSurface(track: Track, cut: boolean) {
       const field = brook * (1 - smooth(53, 74, river.y))
       bank += field * (river.width - 1.55) * (1 + widthVariation)
       const grade = y
-      const bed = river.y + Math.max(-1.8 + 1.3 * field, bank * (.85 - .37 * field) - .15 + .1 * field)
+      // On the inside of a bend the water lays its gravel down: a flat point, where the other side is a cut bank.
+      const laid = Math.max(0, river.inside)
+      const bed = river.y + Math.max(-1.8 + 1.3 * field, bank * (.85 - .37 * field - .58 * laid) - .15 + .1 * field)
       // Keep upland banks above the river, but cut into the tidal flat
       // without extending a pair of raised banks out into the fjord.
       const shoulder = mix(Math.min(y, bed), bed, smooth(7, 42, strand) * (1 - brook))
@@ -438,6 +471,8 @@ function buildSurface(track: Track, cut: boolean) {
       // Bring turf and dark rock closer to the wet edge. The pale gravel
       // band along Áin is wider than the entire cut here.
       bank += 5.9 * brook - 3 * field
+      // The point is gravel from the water to the turf, which only shows in what it is made of.
+      if (laid && bank > 1.5) bank = 1.5 + (bank - 1.5) * (1 - .62 * laid)
     }
     if (!descent && Math.abs(x - crossing.x) < 16 && Math.abs(z - crossing.z) < 23 && verge > 1) {
       const { along, lateral } = runway.project(x,z)
@@ -476,7 +511,7 @@ const south = 6208 // Include Þorsteinshorn even from the far shore at Sæból.
 // Samples range from 1 m at the narrow bridge to 64 m in the fog.
 // Adjacent blocks share their boundary vertices.
 function* buildTerrain(track: Track) {
-  const cut = carved()
+  const cut = carved(), rich = landReady()
   const { sample, coast, shoreline, channel, road, corridor, descent, streams, pads, yard, stripOffset, runway, crossing, heath } = buildSurface(track, cut)
   yield
   // A long open stage needs its medium-detail terrain along the entire
@@ -713,8 +748,32 @@ function* buildTerrain(track: Track) {
     return (u + v - 1) * read(start + 4) + b * (1 - u) + c * (1 - v)
   }
 
-  return {
-    track, cut, height, streams, shoreline, water: 0, runway, stripOffset, time: new Uniform(0),
+  /** Which corner of the ground stands at this place of its own grid. */
+  function corner(x: number, z: number) {
+    const right = x >= span, below = z >= south, u = right ? x - 1 : x, v = below ? z - 1 : z
+    const i = cellIndex(u, v), step = steps[i], size = sizes[i]
+    const col = Math.floor((u - Math.floor(u / size) * size) / step), row = Math.floor((v - Math.floor(v / size) * size) / step)
+    return indices[offsets[i] + 6 * (row * (size / step) + col) + (right ? below ? 4 : 2 : below ? 1 : 0)]
+  }
+
+  for (const { line, brook } of streams) line.measure(height, brook)
+
+  // Water is where a sheet of it is drawn and stands over the ground (water/drawn.ts). In the valley that is the whole rule: a deck, a stone's back or a
+  // source under the turf is dry because one sees that it is. On a race course, where nobody drives freely and the road is laid over the river,
+  // the bed under a sheet counts too, whatever lies in it: nothing is planted there.
+  const flooded = (x: number, z: number, y: number, top: number) => {
+    if (top > y + .02) return true
+    if (descent) return false
+    const river = channel.nearest(x, z)
+    return river.distance <= river.width + .5
+  }
+
+  const land = {
+    corner, extent: { west: -span, east: span, north: -north, south },
+    track, cut,
+    /** Seen with the rivers of High (water/streams.ts), or with the plain ones: for good, whatever another valley is built for meanwhile. */
+    rich,
+    height, streams, shoreline, water: 0, runway, stripOffset, time: new Uniform(0),
     // The pale-strand weight the terrain material paints (0 to 1).
     sand: (x: number, z: number) => sample(x, z).sand,
     inYard: (x: number, z: number, reach = 0) => yard(x,z).distance < 1.8 + reach,
@@ -728,23 +787,31 @@ function* buildTerrain(track: Track) {
       return hit.distance - (hit.width - terrainShoulder)
     },
     nearbyRiver: (x: number, z: number) => channel.nearest(x, z).distance,
+    /** For what grows by the water: metres to the edge of the nearest stream, below 0 in its bed. A pool is wider than the reach above it (water/course.ts).
+     *  A side stream counts as wide as Áin. Threshold checks only, as above. */
+    nearbyBank(x: number, z: number) { const hit = channel.nearest(x, z); return hit.distance - streams[0].width - (hit.width - hit.usual) },
     /** The nearest stream: how far its middle is, how high its water stands there and half its width. */
     river: (x: number, z: number) => channel.nearest(x, z),
     nearbyRoad: (x: number, z: number) => road.nearest(x, z).distance,
     /** The road's own surface: how far its middle is, how high it lies there and half its width with the two metres of shoulder. */
     road: (x: number, z: number) => road.nearest(x, z),
-    wet(x: number, z: number, knownHeight?: number) {
-      const river = channel.nearest(x, z)
-      if (descent) {
-        const y = knownHeight ?? height(x,z)
-        return y <= .05 || (river.distance <= river.width + .5 && y <= river.y + .5)
-      }
-      return river.distance <= river.width + .5 || (knownHeight ?? height(x, z)) <= .05
+    /** How high the water of a stream stands over this place, undefined where there is none. */
+    waterAt(x: number, z: number, knownHeight?: number) {
+      const top = drawn.at(x, z)
+      return top > -Infinity && flooded(x, z, knownHeight ?? height(x, z), top) ? top : undefined
     },
+    wet(x: number, z: number, knownHeight?: number) {
+      const top = drawn.at(x, z), y = knownHeight ?? height(x, z)
+      return y <= .05 || top > -Infinity && flooded(x, z, y, top) || drawn.sheet > y + buried
+    },
+    /** A sheet, water or gravel, that would stand in the doors of a car. */
+    deep(x: number, z: number) { drawn.at(x, z); return drawn.sheet > height(x, z) + buried },
     positions: positions.subarray(0, count * 3),
     terrain: terrain.subarray(0, count * 4),
     indices, sections,
   }
+  const drawn = yield* drawnSteps(land, rich)
+  return land
 }
 
 type Terrain = ReturnType<typeof buildTerrain> extends Generator<unknown, infer T> ? T : never
@@ -759,7 +826,7 @@ export function sameCourse(a: Track, b: Track) {
   return keys.length === Object.keys(b).length && keys.every(key => key === 'laps' || Object.is(a[key],b[key]))
 }
 // Another graphics setting may need another land.
-const find = (track: Track) => { const cut = carved(); return kept.find(land => land.cut === cut && sameCourse(land.track,track)) }
+const find = (track: Track) => { const cut = carved(), rich = landReady(); return kept.find(land => land.cut === cut && land.rich === rich && sameCourse(land.track,track)) }
 function use(land: Terrain) {
   if (kept[0] === land) return land
   const at = kept.indexOf(land)
@@ -815,6 +882,12 @@ export function* terrainSteps(track: Track): Steps<Terrain> {
 export function landAt(track: Track) {
   // A field and its race may use two copies with different lap counts.
   // Prefer the visible land. A background request must not reorder the cache.
-  for (const land of kept) if (land.track === track || (land.track.id === track.id && sameCourse(land.track,track))) return land
-  return terrainFor(track)
+  // The graphics in force are those of the picture, also while a valley for another setting is built between two frames.
+  const cut = carved(), rich = landReady()
+  let other: Terrain | undefined
+  for (const land of kept) if (land.track === track || (land.track.id === track.id && sameCourse(land.track,track))) {
+    if (land.cut === cut && land.rich === rich) return land
+    other ??= land
+  }
+  return other ?? terrainFor(track)
 }

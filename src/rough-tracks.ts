@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { linkAhead } from './link-ahead'
 import { landAt } from './terrain-height'
 import type { Racer, Track, VehicleModel } from './types'
 
@@ -170,6 +171,7 @@ export class HeathTracks {
     return this.whole
   }
 
+  link(renderer: T.WebGLRenderer, camera: T.Camera) { linkAhead(renderer, this.above, camera) }
   /** Into the grass's map, which must be the target with its square cut out. paint renews colours alone. */
   print(renderer: T.WebGLRenderer, camera: T.Camera, from = 0, paint = false) {
     // The first map is drawn behind the loading screen, before anybody has driven here. One strip

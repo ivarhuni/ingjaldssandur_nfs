@@ -6,6 +6,7 @@ import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
 import { dialReads } from './dial.mjs'
+import { rowOf } from './menu-rows.mjs'
 
 const folder=await mkdtemp(join(tmpdir(),'sandur-events-'))
 const file=resolve(process.platform==='darwin'
@@ -33,7 +34,7 @@ try {
   page.on('pageerror',e=>errors.push(e.message))
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,240))})
   const click=async id=>{
-    await page.locator('[data-act="'+id+'"]').first().click()
+    await page.locator(rowOf(id)).first().click()
     // Karmageddon asks for the player count first; timing runs take one.
     if(id==='arena' && await page.evaluate(()=>document.body.dataset.screen==='players'))
       await page.locator('[data-act="players-1"]').click()

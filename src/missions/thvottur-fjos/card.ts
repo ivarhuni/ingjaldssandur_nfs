@@ -5,6 +5,7 @@ export const card: MissionCard = {
   id: 'thvottur-fjos',
   group: 'farm',
   order: 61,
+  parts: 4,
   title: () => tr('Bath day', 'Baðdagur'),
   line: () => tr('Tractor, calves, ram and grandfather: everybody has to be washed', 'Traktor, kálfar, hrútur og afi: allir þurfa í bað'),
   site: 'Sæból',

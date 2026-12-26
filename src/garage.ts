@@ -1,4 +1,4 @@
-import { isTractor } from './cars'
+import { hasBolt, isTractor } from './cars'
 import { tr, isIcelandic } from './i18n'
 import { availableRims, cabStyles, compounds, finishes, nitrousSystems, spoilers } from './parts'
 import { performance as buildSpec } from './performance'
@@ -173,6 +173,14 @@ function bottles(id:string) {
     id==='drift'?bottle(23,18)+'<path d="M40 46c12 0 15-9 11-20" fill="none" stroke="#5de8ee" stroke-width="4.4" stroke-linecap="round"/><path d="M44 28l5-10 8 8z" fill="#5de8ee"/>':bottle(32,19)
   return '<svg aria-hidden="true" viewBox="0 0 64 60"><defs><linearGradient id="nitro"><stop stop-color="#1b5c9c"/><stop offset=".35" stop-color="#3f97de"/><stop offset="1" stop-color="#0f3a68"/></linearGradient></defs>'+drawn+'</svg>'
 }
+// The car from the side in its own paint, with the lightning or with the brush stroke it is born with.
+function flank(t:Tune, on:boolean) {
+  const wheel=(x:number)=>'<circle cx="'+x+'" cy="45" r="9" fill="#0b1019" stroke="#46535e"/><circle cx="'+x+'" cy="45" r="4.6" fill="#aeb8bf"/>'
+  const art=on?'<path d="M69 20 53 19 27 34l12-1.5L20 47l38-11.5L46 32l23-6Z" fill="#eef2f4" stroke="#0b1019" stroke-width="2.2"/>':
+    '<path d="M24 45Q48 41 69 29v3Q52 43 32 45Z" fill="#c0c7cb"/>'
+  return '<svg aria-hidden="true" viewBox="0 0 72 60"><path d="M2 42V36Q3 31 12 29.5L24 27 34 14Q36 11.5 40 11.5H58Q62 11.5 64 16L69.5 28V43Q69.5 46 66 46H6Q2 46 2 42Z" fill="'+t.paint+'" stroke="#ffffff59"/>'+
+    '<path d="M28.5 27 36.5 16H46V27ZM48 16h9.5L62 27H48Z" fill="#7fa3ba"/>'+art+wheel(16)+wheel(57)+'</svg>'
+}
 const kind=(car:Car)=>isTractor(car)?'tractor':car.id==='motorbike'?'bike':'road'
 /** The picture of one choice for this vehicle. */
 export function picture(car:Car, slot:Slot, id:string) {
@@ -215,6 +223,7 @@ export function carStrip(cars:readonly Car[], car:Car, tunes:Partial<Record<Car[
 }
 export const kitStrip=(car:Car, t:Tune)=>kits.map((kit,i)=>choice('kit',i-kits.indexOf(t.kit),label(kitNames[kit]),kit===t.kit,photo('car-'+car.id+'-'+kit),'wide')).join('')
 export const neonStrip=(t:Tune)=>[false,true].map(on=>choice('neon',Number(on!==!!t.neon),on?tr('On','Á'):tr('Off','Af'),on===!!t.neon,photo('neon-'+on),'wide')).join('')
+export const boltStrip=(t:Tune)=>[false,true].map(on=>choice('bolt',Number(on!==!!t.bolt),on?tr('On','Á'):tr('Off','Af'),on===!!t.bolt,flank(t,on),'wide')).join('')
 
 export function partStrip(car:Car, t:Tune, slot:Slot) {
   const current=partId(t,slot), choices=options(car,slot)
@@ -231,6 +240,8 @@ export function bodyRail(car:Car, t:Tune) {
     // Every Massey is red.
     (isTractor(car)?'':tile('paint',tr('Paint','Litur'),paintName(t.paint),drop(t.paint),'dye'))+
     tile('accent',tr('Livery','Skreyting'),paintName(t.accent),drop(t.accent)+drop(t.paint),'dye two')+
+    // For the Mazda alone: the one in the title picture wears it.
+    (hasBolt(car)?tile('bolt',tr('Lightning','Elding'),t.bolt?tr('On','Á'):tr('Off','Af'),flank(t,!!t.bolt),'bolt'):'')+
     tile('neon',tr('Underglow','Undirlýsing'),t.neon?tr('On','Á'):tr('Off','Af'),photo('neon-'+!!t.neon),'glow')
 }
 export function partRail(car:Car, t:Tune) {

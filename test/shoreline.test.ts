@@ -6,6 +6,7 @@ import { terrainFor } from '../src/terrain-height'
 import { rivers, ain } from '../src/terrain-hydrography'
 import { tracks } from '../src/tracks'
 import { viewpoints } from '../src/viewpoints'
+import { strays } from '../src/water/course'
 import { makeWorld, updateWorld } from '../src/world'
 
 const coast = tracks.filter(t => t.id.startsWith('saebol'))
@@ -37,10 +38,10 @@ for (const track of coast) {
       assert.ok(land.height(b.x, b.z) < b.y)
       assert.ok(a.y <= b.y)
     }
-    // The original survey joins still fall inside the smoothed channel.
+    // The original survey joins still fall inside the rounded channel (water/course.ts): width is half of it.
     for (const [lon,lat] of ain.slice(0, 8)) {
       const distance = land.riverDistance((lon - track.lon) * 45400, (track.lat - lat) * 111500)
-      assert.ok(distance <= width / 2 + .01)
+      assert.ok(distance <= strays * width + .01)
     }
   })
 

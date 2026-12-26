@@ -1,3 +1,4 @@
+import { aheadSteps } from './ahead'
 import * as THREE from 'three'
 import { festivalLight } from './race-festival-light'
 import type { RoadLights } from './road-reflections'
@@ -11,6 +12,7 @@ import { ranged } from './descent-scenery'
 import { brakingDistances, brakingZones, descentPosts, descentSites, descentTurns } from './descent-props'
 import { gateHalfSpan, lampStrength, onGravel, roadPrints, roadSurface, runwayBlend } from './road-surface'
 import { finishRibbons } from './finish-ribbons'
+import { standInRows } from './paint-ground'
 import { isRacingTrack } from './tracks'
 import { raceFlags } from './race-flags'
 import { gateLift, gridSignals, signalGlow, type SignalPose } from './grid-signals'
@@ -490,7 +492,7 @@ function* roadside(track: Track, group: THREE.Group, kit: Kit, markers: RoadMark
     direction.material.userData.castShadow = false
     panels.finishSpatial(group, 'Turn panels', 840)
   }
-  yield* plateSteps()
+  yield* aheadSteps('prints', plateSteps(), 'print of the barriers')
   yield
   barriers.finish(group, light, lights, sky)
 }
@@ -555,11 +557,13 @@ export function* roadSteps(track: Track, light: SkyLight, lights?: RoadLights, s
   const cloth = new THREE.Uniform(0)
   const time = new THREE.Uniform(0)
   const lampAge = new THREE.Uniform(0)
-  yield* roadPrints(track)
+  yield* aheadSteps('prints', roadPrints(track), 'prints of the road')
   const pavement = roadSurface(track, countdown, light, lights, light === 'rain' ? time : undefined, lampAge, sky)
   const spill = festivalLight(track, light, pavement.geometry.getAttribute('position'), pavement.material)
   if (spill) pavement.geometry.setAttribute('festivalLight', spill)
   root.add(pavement)
+  // Its two verges and the plane between them are all of it that paint can mirror.
+  if (activeGraphics().shader === 'high') standInRows(root, pavement, pavement.columns, [1, 3, 7, 9], 3)
   yield
   const bed = pavement.material.name === 'Gravel bed'
   if (bed) {

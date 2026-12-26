@@ -2,7 +2,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as T from 'three'
 import { deltaE, tapeYellow, tapeZone } from '../src/arena-signal'
-import { build, createItemBatch, fit, modelKinds, mountKinds, panniers, type ItemModel, type Part } from '../src/item-models'
+import { build, createItemBatch, fit, modelKinds, MountBatch, mountKinds, panniers, type ItemModel, type Part } from '../src/item-models'
+import { drawOnly } from '../src/frame-list'
+import { activateGraphics } from '../src/graphics'
 import { facets, triangleCount } from './facets'
 
 const triangles=(part:Part)=>triangleCount(part.geometry)
@@ -13,6 +15,48 @@ function visible(model:ItemModel) {
   model.root.traverseVisible(node=>{ if (node instanceof T.Mesh) parts.push(node) })
   return parts
 }
+
+test('the paint of a car mirrors its rack in the light copies, and the picture itself shows every rivet',t=>{
+  activateGraphics({quality:'high'})
+  t.after(()=>activateGraphics({quality:'low'}))
+  const model=build(mountKinds[0]), scene=new T.Scene().add(model.root), racks=new MountBatch([model]), lens=new T.PerspectiveCamera()
+  t.after(()=>{ racks.leave(); model.dispose() })
+  scene.updateMatrixWorld(true)
+  lens.position.set(0,.5,3)
+  lens.updateMatrixWorld()
+  const draw=(width?:number)=>{
+    const renderer={getRenderTarget:()=>width ? {width} : null} as unknown as T.WebGLRenderer
+    racks.onBeforeRender(renderer,scene,lens,racks.geometry,racks.material as T.Material,undefined!)
+    let sum=0
+    for(let i=0;i<racks.instanceCount;i++)if(racks.getVisibleAt(i))sum+=racks.getGeometryRangeAt(racks.getGeometryIdAt(i))!.count/3
+    return sum
+  }
+  const full=draw(), light=draw(256)
+  assert.ok(light>0 && light<full*.7,light+' of '+full)
+  assert.equal(draw(3024),full)
+  assert.equal(draw(),full)
+})
+
+test('the paint shows a rack where its car is now, though nobody has walked the scene since it drove on',t=>{
+  const model=build(mountKinds[0]), holder=new T.Group().add(model.root), scene=new T.Scene().add(holder), racks=new MountBatch([model]), lens=new T.PerspectiveCamera()
+  t.after(()=>{ racks.leave(); model.dispose() })
+  scene.add(racks)
+  const renderer={getRenderTarget:()=>({width:256})} as unknown as T.WebGLRenderer
+  const draw=()=>racks.onBeforeRender(renderer,scene,lens,racks.geometry,racks.material as T.Material,undefined!)
+  const places=()=>{
+    const at=new T.Matrix4(), spot=new T.Vector3(), all:number[]=[]
+    for(let i=0;i<racks.instanceCount;i++)if(racks.getVisibleAt(i)){racks.getMatrixAt(i,at);all.push(spot.setFromMatrixPosition(at).z)}
+    return all
+  }
+  scene.updateMatrixWorld(true)
+  draw()
+  const before=places()
+  assert.ok(before.length>0)
+  // Two metres in one picture, at 430 km/h.
+  holder.position.z-=2
+  drawOnly(scene,[racks],draw)
+  places().forEach((z,i)=>assert.ok(Math.abs(z-before[i]+2)<1e-4,'it hangs '+(z-before[i]+2)+' m behind'))
+})
 
 test('every facet is finite and non-degenerate, and all arena tints leave the tape colour free',t=>{
   const a=new T.Vector3(), b=new T.Vector3(), c=new T.Vector3(), tint=new T.Color()

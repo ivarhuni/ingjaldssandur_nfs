@@ -6,6 +6,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { _electron } from 'playwright-core'
+import { rowOf } from './menu-rows.mjs'
 
 const option=name=>process.argv.find(arg=>arg.startsWith('--'+name+'='))?.slice(name.length+3)
 const count=Number(option('runs')??2)
@@ -30,7 +31,7 @@ async function launch(executablePath,light,car,winter){
     const errors=[]
     page.on('pageerror',e=>errors.push(e.message))
     const home=()=>page.waitForSelector('body[data-screen="home"]')
-    const click=id=>page.locator('[data-act="'+id+'"]').first().click()
+    const click=id=>page.locator(rowOf(id)).first().click()
     await home()
     await page.evaluate(settings=>{
       localStorage.setItem('need-for-sandur.v1',JSON.stringify(settings))

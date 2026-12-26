@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { checkRenderer } from './check-renderer.mjs'
 import { homeShown } from './home-first.mjs'
+import { inHand } from './menu-rows.mjs'
 
 // One finished round of a one-player Flugtak cup, written by the game's Cup class.
 const soloCup="{\"version\":3,\"route\":[\"brekka\",\"saebol\",\"airport\"],\"field\":[\"cx30\",\"volvo\",\"legacy03\",\"massey\",\"legacy01\",\"cx3\",\"massey-max\",\"motorbike\",\"massey-rally\",\"toggi\",\"lancer\",\"rover\"],\"results\":[[0,1,2,3,4,5,6,7,8,9,10,11]],\"retries\":0,\"level\":\"rookie\",\"times\":[{\"time\":300,\"margin\":0,\"unit\":\"m\"}],\"courseVersions\":[4]}"
@@ -8,21 +9,21 @@ const soloCup="{\"version\":3,\"route\":[\"brekka\",\"saebol\",\"airport\"],\"fi
 await checkRenderer('smoke',async({page, out, action, click, screen, shot, key, profile, names})=>{
   const {firstCard,homeDoors}=await homeShown(page)
   assert.deepEqual(await page.locator('nav button[data-act]').evaluateAll(nodes=>nodes.map(n=>n.dataset.act)),homeDoors)
-  assert.equal(await page.evaluate(()=>document.activeElement.dataset.act),firstCard)
+  assert.equal(await page.evaluate(inHand),firstCard)
   await shot('start')
   // Every mode with a second seat asks first, with one player focused. The
   // track map sits under More modes, and Back returns to the door it came from.
   for(const mode of ['cup','race','map','story']) {
     await click(mode,0)
     await screen('players')
-    assert.equal(await page.evaluate(()=>document.activeElement.dataset.act),'players-1')
+    assert.equal(await page.evaluate(inHand),'players-1')
     await key('Escape')
     await screen(mode==='map'?'events':'home')
-    assert.equal(await page.evaluate(()=>document.activeElement.dataset.act),mode)
+    assert.equal(await page.evaluate(inHand),mode)
     if(mode==='map') {
       await key('Escape')
       await screen('home')
-      assert.equal(await page.evaluate(()=>document.activeElement.dataset.act),'events')
+      assert.equal(await page.evaluate(inHand),'events')
     }
   }
   await click('map')
@@ -100,14 +101,14 @@ await checkRenderer('smoke',async({page, out, action, click, screen, shot, key, 
   await screen('home')
   // The adventures come first, then the drive home until Christmas is over, the Cup and Quick race.
   const again=await homeShown(page)
-  assert.equal(await page.evaluate(()=>document.activeElement.dataset.act),again.firstCard)
+  assert.equal(await page.evaluate(inHand),again.firstCard)
   if(again.christmas) await key('ArrowDown')
   await key('ArrowDown')
   await page.waitForFunction(()=>document.activeElement.dataset.act==='cup')
   await key('ArrowDown')
   await page.waitForFunction(()=>document.activeElement.dataset.act==='race')
   await page.mouse.click(610,290)
-  assert.equal(await page.evaluate(()=>document.activeElement.dataset.act),'race')
+  assert.equal(await page.evaluate(inHand),'race')
   await page.evaluate(()=>{
     const watcher=new MutationObserver(()=>{
       if(document.body.dataset.screen==='loading') {
@@ -119,10 +120,10 @@ await checkRenderer('smoke',async({page, out, action, click, screen, shot, key, 
   })
   await key('Enter')
   await screen('players')
-  assert.equal(await page.evaluate(()=>document.activeElement.dataset.act),'players-1')
+  assert.equal(await page.evaluate(inHand),'players-1')
   await key('Enter')
   await screen('driver')
-  assert.equal(await page.evaluate(()=>document.activeElement.dataset.act),'driver-confirm')
+  assert.equal(await page.evaluate(inHand),'driver-confirm')
   await shot('driver')
   await click('driver-write')
   const lettering=page.locator('.driver-lettering')
@@ -132,7 +133,7 @@ await checkRenderer('smoke',async({page, out, action, click, screen, shot, key, 
   await lettering.fill(' '+customPlate.normalize('NFD')+' ')
   await lettering.press('Enter')
   assert.equal(await action('driver-plate').getAttribute('data-lettering'),customPlate)
-  assert.equal(await page.evaluate(()=>document.activeElement.dataset.act),'driver-confirm')
+  assert.equal(await page.evaluate(inHand),'driver-confirm')
   await key('Enter')
   await screen('race')
   assert.equal(await page.evaluate(()=>sessionStorage.getItem('sandur.driver-ready')),'1')
@@ -184,7 +185,7 @@ await checkRenderer('smoke',async({page, out, action, click, screen, shot, key, 
   assert.ok(meanKmh>36 && meanKmh<300,'Unexpected unassisted mean speed: '+meanKmh)
   assert.equal(result.car,'cx30')
   // Whoever holds the pedal goes on to the next circuit, whatever the place was.
-  assert.equal(await page.evaluate(()=>document.activeElement.dataset.act),'next')
+  assert.equal(await page.evaluate(inHand),'next')
   await page.setViewportSize({width:1440,height:900})
   await page.waitForTimeout(300)
   await shot('finish')
@@ -210,7 +211,7 @@ await checkRenderer('smoke',async({page, out, action, click, screen, shot, key, 
     await screen(mode)
     await key('Escape')
     await screen('players')
-    assert.equal(await page.evaluate(()=>document.activeElement.dataset.act),'players-2')
+    assert.equal(await page.evaluate(inHand),'players-2')
     await key('Escape')
     if(mode==='map') {
       await screen('events')
@@ -239,7 +240,7 @@ await checkRenderer('smoke',async({page, out, action, click, screen, shot, key, 
   assert.equal(await action('cup-resume').count(),0)
   assert.doesNotMatch(await action('cup-start').innerText(),/replaces/i)
   await action('choose-takeoff').click()
-  assert.equal(await page.evaluate(()=>document.activeElement.dataset.act),'cup-start')
+  assert.equal(await page.evaluate(inHand),'cup-start')
   await page.evaluate(()=>localStorage.removeItem('need-for-sandur.cup.v1'))
   await key('Escape')
   await screen('players')

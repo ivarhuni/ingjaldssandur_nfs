@@ -12,7 +12,7 @@ export const pit = 5140, loads = 3
 export const site: SitePlan = { station: pit + 26, lateral: 12.75, long: 80, wide: 24.5, layers: { soil: .22, clay: 1.3, rock: 4.2 }, stands: 1.1 }
 /** Where the digger stands. */
 export const stand = { station: pit, lateral: 8.7 }
-export const way: HaulWay = { from: pit + 6.2, to: pit + 60, beside: 4.9, lane: 2.7, turn: 3.6, shorter: .7 }
+export const way: HaulWay = { from: pit + 6.2, to: pit + 60, beside: 4.9, lane: 2.7, turn: 3.6, shorter: .7, fast: 4.8, few: 3 }
 /** The middle of the heap. */
 export const heapAt = { station: pit + 62.6, lateral: 9.2 }
 /** Cubic metres of one load. */

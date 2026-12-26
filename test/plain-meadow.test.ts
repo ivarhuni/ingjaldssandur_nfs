@@ -84,3 +84,17 @@ test('a kept lawn has no flower and no tuft on Medium and Low, and is there and 
   assert.equal(tufts({ near: 1, tuft: 1, field: 0, rough: 0 }), 1)
   assert.ok(tufts({ near: 1, tuft: 1, field: 0, rough: 1 }) < .8)
 })
+
+test('from the air a ripe field on Medium and Low is no shout of yellow, and the river shows how far out its stones lie', () => {
+  const rights = (text: string, name: RegExp) => { const found = [...text.matchAll(name)]; assert.equal(found.length, 1, String(name)); return sum(found[0][1]) }
+  const vista = rights(hayGLSL, /vista \*= (1\. - \.65 [^;]*);/g), seen = (up: number, range: number) => vista({ cameraPosition: { y: up }, point: { y: 0 }, range })
+  assert.equal(seen(3, 200), 1, 'from the road as before')
+  assert.equal(seen(30, 35), 1, 'near by as before')
+  assert.ok(seen(150, 260) < .4)
+  for (const tier of ['medium', 'low'] as const) {
+    const shader = active(shaderOf(tier), { DAY: 1 }), overhead = rights(shader, /float overhead = ([^;]*);/g), bank = rights(shader, /bank = (max\(bank, overhead [^;]*);/g)
+    const at = (up: number, range: number, out: number) => bank({ bank: 0, overhead: overhead({ cameraPosition: { y: up }, point: { y: 0 }, range }), coverage: { y: 10, z: out }, mottle: { r: .5 }, broad: { g: .43 } })
+    assert.equal(at(3, 200, 4), 0, tier)
+    assert.ok(at(150, 260, 4) > .9 && at(150, 260, 8) === 0, tier)
+  }
+})

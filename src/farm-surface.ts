@@ -2,6 +2,7 @@ import * as T from 'three'
 import { farmLayers, farmSheets } from './farm-sheets'
 import { span } from './farm-models'
 import { roomGLSL } from './farm-rooms'
+import { activeGraphics } from './graphics'
 import { homesGLSL, homesLit } from './lit-homes'
 import type { SkyLight } from './sky'
 
@@ -37,9 +38,9 @@ const f = (x: number) => x.toFixed(4)
 
 const head = /* glsl */`
   uniform highp sampler2DArray farmSheets;
-  uniform float farmNight, farmRain, farmSnow, farmFill;
+  uniform float farmNight, farmRain, farmSnow;
   uniform vec4 farmLamp;
-  uniform vec3 farmSkyLight;
+  uniform vec3 farmSkyLight, farmFill;
   flat varying int farmMake;
   varying vec2 farmAt;
   varying vec4 farmTint;
@@ -218,6 +219,30 @@ function replace(source: string, anchor: string, text: string) {
 /** How much of a lamp's light counts under each sky. */
 export const lampShare = (light: SkyLight) => light === 'day' ? 0 : light === 'sunset' ? .5 : light === 'rain' ? .62 : 1
 
+/** High gathers the light that comes from all sides from its own night sky. Medium has one bright room for it, whatever the hour, and in that the walls stood white at midnight. This makes a night of it. */
+export const roomAtNight = [.04, .15, .34] as const
+/** Under the northern lights the valley round a house is dark, and so is the house. */
+export const nightFill = .62
+/** What the walls keep, colour by colour, of the light that comes from all sides. */
+export const wallTint = (light: SkyLight): readonly [number, number, number] => light === 'aurora' && activeGraphics().shader !== 'high' ? roomAtNight : [1, 1, 1]
+
+/** For a film that lets the day come, or go, over a valley that was lit for the night: the walls follow the light it sets. 'aurora' is the night they were built with. */
+export function wallsLight(world: T.Object3D | null | undefined) {
+  const walls = new Map<{ value: T.Vector3 }, T.Vector3>()
+  let previous: SkyLight = 'aurora'
+  return (light: SkyLight) => {
+    if (light === previous) return
+    previous = light
+    if (light !== 'aurora') world?.traverse(o => {
+      for (const { userData } of [(o as T.Mesh).material ?? []].flat()) {
+        const fill = userData.farm?.farmFill as { value: T.Vector3 } | undefined
+        if (fill && !walls.has(fill)) walls.set(fill, fill.value.clone())
+      }
+    })
+    for (const [{ value }, night] of walls) light === 'aurora' ? value.copy(night) : value.set(...wallTint(light)).multiplyScalar(nightFill)
+  }
+}
+
 /** The way clothes blow, across and along the valley. */
 const wind = ['.96', '.28']
 
@@ -227,8 +252,7 @@ export function farmSurface(light: SkyLight, winter = false, clock: T.IUniform<n
     farmSheets: farmSheets.map,
     farmNight: { value: lampShare(light) },
     farmClock: clock,
-    // Under the northern lights the valley round a house is dark, and so is the house.
-    farmFill: { value: light === 'aurora' ? .62 : 1 },
+    farmFill: { value: new T.Vector3(...wallTint(light)).multiplyScalar(light === 'aurora' ? nightFill : 1) },
     /** The lamp over the yard: where it hangs and how strong it is. */
     farmLamp: { value: new T.Vector4() },
     farmRain: { value: light === 'rain' ? 1 : 0 },

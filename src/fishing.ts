@@ -24,6 +24,7 @@ import { missionKit, type MissionKit } from './mission-kit'
 import { wet, wetFrame } from './fishing-wet'
 import { storyVoiceClips } from './story-voices'
 import { tidy } from './meadow-tidy'
+import { closing } from './closing'
 
 // Three fish at Áin. Hold and the line goes out; the lens goes down with the
 // worm and one sees who comes. Hold and he comes in, hold and the net lifts him
@@ -35,11 +36,11 @@ type Kind=Exclude<Species,'sili'>
 /** far: where the worm lands, in metres. */
 interface Stop { readonly spot:Spot, readonly bed:Bed, readonly far:number, readonly fish:Kind, readonly cm:number, readonly foe:Foe }
 const day:readonly Stop[]=[
-  {spot:{id:'hylur',s:4196,dir:-1,bank:1},bed:{seed:3,depth:2.5,weed:170,stones:[[-2.1,13.4,1.7],[1.9,12.2,1.3,.16],[-.2,16.5,2.0,.34],[2.7,6.4,.9],[-2.9,8,.8],[.9,20,1.5]]},
+  {spot:{id:'hylur',s:4049.94,dir:-1,bank:1},bed:{seed:3,depth:2.5,weed:170,stones:[[-2.1,13.4,1.7],[1.9,12.2,1.3,.16],[-.2,16.5,2.0,.34],[2.7,6.4,.9],[-2.9,8,.8],[.9,20,1.5]]},
     far:10,fish:'urridi',cm:44,foe:{power:.30,seconds:19,leaps:0,seed:11}},
-  {spot:{id:'bridge',s:4531,dir:1,bank:1,out:4.7},bed:{seed:7,depth:2.2,weed:90,stones:[[-1.6,12.6,2.1,.42],[1.8,13.6,1.8,.22],[.2,17,1.6,.2],[-2.8,7.6,1.1,.1],[2.6,9,1.0],[-.6,21,2.2,.5]]},
+  {spot:{id:'bridge',s:4378.66,dir:1,bank:1,out:4.7},bed:{seed:7,depth:2.2,weed:90,stones:[[-1.6,12.6,2.1,.42],[1.8,13.6,1.8,.22],[.2,17,1.6,.2],[-2.8,7.6,1.1,.1],[2.6,9,1.0],[-.6,21,2.2,.5]]},
     far:10,fish:'bleikja',cm:40,foe:{power:.34,seconds:19,leaps:0,seed:23}},
-  {spot:{id:'bend',s:5436,dir:-1,bank:-1,out:4.75},bed:{seed:12,depth:2.7,weed:120,stones:[[2.2,13.2,1.9,.2],[-1.9,14.6,1.6],[.3,18,2.1,.3],[-2.7,7.2,1.0],[2.9,9.4,1.0]]},
+  {spot:{id:'bend',s:5256.47,dir:-1,bank:-1,out:4.75},bed:{seed:12,depth:2.7,weed:120,stones:[[2.2,13.2,1.9,.2],[-1.9,14.6,1.6],[.3,18,2.1,.3],[-2.7,7.2,1.0],[2.9,9.4,1.0]]},
     far:9,fish:'lax',cm:94,foe:{power:.8,seconds:20.5,leaps:1,seed:71}},
 ]
 /** What he does, one after the other: cast, let it bite, lift the net, and all three twice more. */
@@ -49,6 +50,7 @@ const places=5
 export type FishingScene='film'|'ready'|'load'|'cast'|'wait'|'under'|'take'|'tug'|'fight'|'net'|'pail'|'free'|'travel'|'fire'
 type Store=Pick<Storage,'getItem'|'setItem'|'removeItem'>
 const storage=():Store|undefined=>{try{return window.localStorage}catch{return undefined}}
+/** Where they are: 1 to 4 are scenes. Until 1.6.0 the same word counted fish, and nothing in it tells the two apart: it is read as a scene, and no win is ever made out of it. */
 export const saveKey='sandur.wildlife.v1.fishing'
 /** How many of the places are behind them. */
 export function fishingAt(store:Pick<Storage,'getItem'>|undefined=storage()) {
@@ -577,12 +579,12 @@ export class Fishing implements FieldMode {
         break
       }
       case 'fire': {
-        // Nobody does anything. It smells good.
-        if(!this.once&&age>2.8) {
+        // It smells good. One look at the pan, and she is heard out over the leap.
+        if(!this.once&&age>.3) {
           this.once=1
           this.tell('fishing-pan')
         }
-        if(this.once===1&&age>2.4+4.6) {
+        if(this.once===1&&age>closing) {
           this.once=2
           this.phase='done'
           // They get up from the log, and that is the frame kit's end.

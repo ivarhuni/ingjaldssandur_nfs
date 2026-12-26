@@ -16,7 +16,7 @@ import type { FieldContext } from '../src/field'
 import { drivingSurface } from '../src/field-session'
 import { Inputs } from '../src/input'
 import { road624 } from '../src/road-624'
-import { SagaBeats, sagaDrives } from '../src/saga-beats'
+import { SagaBeats, SagaBook, sagaDrives } from '../src/saga-beats'
 import { beatsA3 } from '../src/saga-beats-a3'
 import { sagaChapters } from '../src/saga-chapters'
 import { chaseView, framing } from '../src/story-chase'
@@ -224,6 +224,64 @@ test('the standing of the Cup goes on from race to race where the storage takes 
   assert.equal(kept.get(storyCupKey),'one')
   kept.set(storyCupKey,'two')
   assert.equal(journal.getItem(storyCupKey),'two')
+})
+
+test('whoever leaves the Cup on the first picture with the points finds the next race on the trail',t=>{
+  const before=Object.getOwnPropertyDescriptor(globalThis,'localStorage'), kept=new Map<string,string>()
+  t.after(()=>{if(before)Object.defineProperty(globalThis,'localStorage',before);else Reflect.deleteProperty(globalThis,'localStorage')})
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:(k:string)=>kept.get(k)??null,removeItem(){},setItem(k:string,v:string){kept.set(k,v)}}})
+  for(const [n,id] of (['cup-1','cup-2'] as const).entries()) {
+    const ride=sagaDrives[id]
+    assert.ok(ride&&ride!=='duel')
+    const track=ride.track!, book=new SagaBook()
+    let ends=0,wins=0
+    // As the game does it: the kit writes the mark, and end only leads on.
+    const kit={won(){wins++;book.finish(id)}} as unknown as FieldContext['kit']
+    const field=ride.build({...context(),track,ground:drivingSurface(track),kit,end(){ends++}})
+    assert.ok('lap' in field&&field.lap instanceof CupLeg)
+    const {lap}=field
+    field.update(.05,pedal)
+    assert.equal(wins,0)
+    lap.race.racers.forEach((r,i)=>{r.finished=100+i;r.distance=track.length*track.laps})
+    field.update(.05,pedal)
+    assert.ok(lap.done&&ends===0,'the points are seen, and the scene goes on')
+    field.dispose()
+    // The game is closed there and opened anew.
+    assert.ok(new SagaBook().completed.includes(id),id)
+    assert.ok(kept.has(storyCupKey))
+    assert.equal(new CupLeg(n+1 as 1|2,context()).cup?.standings.find(row=>row.player)?.finishes.length,n+1,'and the next race knows it')
+  }
+})
+
+test('a race of the Cup is not written on the trail before its standings, so nobody is shut out of the Cup',t=>{
+  const before=Object.getOwnPropertyDescriptor(globalThis,'localStorage'), kept=new Map<string,string>()
+  t.after(()=>{if(before)Object.defineProperty(globalThis,'localStorage',before);else Reflect.deleteProperty(globalThis,'localStorage')})
+  let refuses=true
+  // There is room for the short word on the trail, and none for the standings.
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:(k:string)=>kept.get(k)??null,removeItem(){},
+    setItem(k:string,v:string){if(refuses&&k===storyCupKey)throw new DOMException('full','QuotaExceededError');kept.set(k,v)}}})
+  const fresh=()=>new SagaBook().completed, book=new SagaBook()
+  journal.setItem(storyCupKey,'one')
+  book.finish('cup-1')
+  book.finish('show')
+  assert.deepEqual(book.completed,['cup-1','show'],'this sitting goes on')
+  assert.deepEqual(fresh(),['show'])
+  refuses=false
+  journal.setItem(storyCupKey,'two')
+  book.finish('cup-2')
+  assert.deepEqual(fresh(),['cup-1','show','cup-2'])
+  // A mark that is written stays written, and after the last race the ladder has the result.
+  refuses=true
+  kept.clear()
+  const other=new SagaBook()
+  other.finish('cup-1')
+  journal.setItem(storyCupKey,'three')
+  other.finish('cup-2')
+  assert.deepEqual(fresh(),['cup-1'])
+  other.finish('cup-3')
+  assert.deepEqual(fresh(),['cup-1','cup-2','cup-3'])
+  refuses=false
+  journal.setItem(storyCupKey,'four')
 })
 
 test('an aimed shot and a pocket change each reach one physics tick',()=>{

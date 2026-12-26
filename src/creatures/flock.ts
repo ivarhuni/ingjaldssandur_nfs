@@ -106,6 +106,8 @@ export class Fold {
   readonly z: number
   mood: 'calm' | 'away' | 'back' = 'calm'
   private line: Sheep[] = []
+  /** Seconds that went by since it moved last. Kept by whoever moves it. */
+  due = 0
   private clock = 0
   private quiet = 0
   private rest = 0
@@ -127,7 +129,7 @@ export class Fold {
     const random = this.random = lots(this.seed)
     this.mood = 'calm'
     this.line.length = 0
-    this.clock = this.quiet = this.rest = 0
+    this.clock = this.quiet = this.rest = this.due = 0
     this.nerve = .55 + .7 * random()
     for (const s of this.sheep) {
       const { home, body } = s, fresh = new Beast(home.x, home.z, home.yaw, home.size, body.seed)
@@ -175,7 +177,7 @@ export class Fold {
     s.gap = s.eta = Infinity
     s.miss = 9
     for (const c of cars) {
-      const rx = body.x - c.x, rz = body.z - c.z, d = Math.hypot(rx, rz)
+      const rx = body.x - c.x, rz = body.z - c.z, d = Math.sqrt(rx * rx + rz * rz)
       if (d < s.gap) {
         s.gap = d
         s.carX = c.x
@@ -429,7 +431,7 @@ export class Fold {
       // A little room between one fleece and the next.
       for (const o of this.sheep) {
         if (o === s) continue
-        const ox = body.x - o.body.x, oz = body.z - o.body.z, d = Math.hypot(ox, oz), room = .62 * (body.size + o.body.size)
+        const ox = body.x - o.body.x, oz = body.z - o.body.z, d = Math.sqrt(ox * ox + oz * oz), room = .62 * (body.size + o.body.size)
         if (d > 1e-3 && d < room) { const k = 1.4 * (1 - d / room) / d; dx += ox * k; dz += oz * k }
       }
       const off = angle(Math.atan2(dx, dz) - body.yaw), most = sharp * dt

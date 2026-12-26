@@ -5,6 +5,7 @@ import type { Car, Drive, Tune } from './types'
 import { road624 } from './road-624'
 import { RoamDrive } from './roam-drive'
 import { terrainFor } from './terrain-height'
+import { closing } from './closing'
 
 export type TrailKind='quad'|'six'|'sled'
 export type TrailPhase='intro'|'drive'|'outro'|'done'
@@ -33,14 +34,11 @@ const journeys:Record<TrailKind,Vertex[]>={
     [40,-748],[-39,-690],[-54,-495,1],[-38,-300],[-68,-224],[8,-138],[55,-104,1],
     [94,-92],[106,-34],[105,-8],[56,29],[29,10,1],
   ],
+  // Four short legs round the farm, each of them ending where the next thing is seen from the last one.
   six:[
-    [-645,-1245],[-584,-1164],[-547,-942],[-593,-811],[-673,-738,1],
-    [-732,-814],[-702,-1015],[-570,-1127],...road(7710,7880),[-743,-1389],[-837,-1607],
-    [-947,-1821],[-954,-2076],[-1025,-2300],[-1038,-2486],[-1100,-2653,1],
-    // Home between the road and the fences of the hayfields.
-    [-1022,-2719],[-780,-2705],[-662,-2601],[-618,-2490],[-614,-2380],[-620,-2240],
-    [-624,-2110],[-616,-2010],[-618,-1950],[-642,-1860,1],[-573,-1699],[-504,-1592],
-    ...road(7730,7910).reverse(),[-524,-1195],[-645,-1240,1],
+    [-645,-1245],[-584,-1164],[-547,-1000],[-560,-900],[-600,-838,1],
+    [-660,-862],[-707,-960],[-745,-1060],[-757,-1165],[-748,-1190],[-728,-1203,1],[-690,-1212],[-645,-1233],[-590,-1238],[-545,-1256],[-514,-1272],...road(7826,7880),[-648,-1371,1],
+    [-657,-1380],[-662,-1396],[-652,-1410],[-632,-1416],[-600,-1408],[-564,-1384],...road(7826,7880).reverse(),[-514,-1270],[-545,-1252],[-600,-1233],[-645,-1240,1],
   ],
   sled:[
     [1786,4517],[1645,4435],[1593,4283,1],[1723,4104],[1848,4008,1],
@@ -60,7 +58,7 @@ const gap=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.z-b.z)
 const heading=(a:Point,b:Point)=>Math.atan2(b.x-a.x,a.z-b.z)
 const wrap=(r:number)=>Math.atan2(Math.sin(r),Math.cos(r))
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v))
-const speed:Record<TrailKind,number>={quad:22,six:24,sled:33}
+const speed:Record<TrailKind,number>={quad:22,six:27,sled:33}
 function makeRoute(kind:TrailKind) {
   const vertices=journeys[kind]
   const path:Station[]=[]
@@ -122,14 +120,17 @@ export function readTrail(kind:TrailKind,store:Store|undefined=storage()){
 }
 
 // Seconds: the opening leaves by itself, or for a held pedal a little earlier.
-// The welcome home stays for its line. A stop waits a moment with the machine
+// Home again is seen for a moment, and the welcome goes on over the leap. A stop waits a moment with the machine
 // at rest, then the thing comes aboard by itself.
-const opening=4,opened=1,farewell={quad:8,six:4.4,sled:4.4},arrived=2.5,settled=1
+const opening=4,opened=1,settled=1
 /** Seconds between two hops the player asks for. */
 const again=1
 /** With no key for this long the game drives on by itself, slowly. */
 export const idleHelp=20
 const hop=.92
+/** The thing ahead hears whoever calls it from so many metres off, and jumps for so long. */
+const calls=70
+export const skips=.5
 
 export class TrailDrive {
   readonly run:RoamDrive
@@ -141,6 +142,10 @@ export class TrailDrive {
   best=0
   lift=0
   winch=0
+  /** Seconds left of the little jump the thing makes when somebody calls it. */
+  skip=0
+  /** It has been called: it comes aboard the moment the machine is there. */
+  called=false
   /** Seconds in this phase. */
   time=0
   /** Seconds since any key or pedal was used on the way. */
@@ -167,7 +172,8 @@ export class TrailDrive {
       // Rides saved before every stop counted one may hold more.
       this.score=Math.min(saved.score,saved.target)
       this.phase='drive'
-    }
+    // Begun anew is begun anew, also for whoever leaves in the introduction.
+    } else if(saved.target)this.save()
     this.place()
   }
   get next(){return this.route.stops[this.target]}
@@ -175,6 +181,8 @@ export class TrailDrive {
   get distance(){return gap(this.run,this.goal)}
   get home(){return this.target===this.route.stops.length-1}
   get stopped(){return this.distance<7 && (this.kind==='six'||this.home)}
+  /** The second seat may call what is waiting ahead. */
+  get calling(){return this.kind==='six'&&!this.home&&!this.winch&&this.distance<calls}
   get altitude(){return 4.9*this.lift*(hop-this.lift)}
 
   private save(finish=false){
@@ -188,6 +196,7 @@ export class TrailDrive {
     const index=this.target?route.stops[this.target-1]:0
     this.cursor=index+1
     this.lostTime=this.winch=this.lift=this.rest=this.wait=0
+    this.called=false
     this.before=Infinity
     run.update(0,{reset:true,throttle:0,steer:0,boost:false,brake:0,clutch:0,
       shiftUp:false,shiftDown:false,handbrake:false})
@@ -203,7 +212,7 @@ export class TrailDrive {
   advance(){
     if(this.phase==='intro') {this.phase='drive';this.save()}
     // A pedal or a bell pressed once more on arrival does not cut the welcome home.
-    else if(this.phase==='outro'&&this.time>=arrived)this.phase='done'
+    else if(this.phase==='outro'&&this.time>=closing)this.phase='done'
     else return
     this.time=0
   }
@@ -221,6 +230,7 @@ export class TrailDrive {
       this.target++
     }
     this.winch=this.rest=0
+    this.called=false
     this.before=Infinity
     this.save(this.phase==='outro')
   }
@@ -245,9 +255,10 @@ export class TrailDrive {
     this.time+=dt
     this.wait=Math.max(0,this.wait-dt)
     this.lift=Math.max(0,this.lift-dt)
+    this.skip=Math.max(0,this.skip-dt)
     if(this.phase!=='drive') {
       if(input.item || (this.phase==='intro'?this.time>=opening || this.time>=opened&&input.throttle>.3:
-        this.phase==='outro'&&this.time>=farewell[this.kind]))this.advance()
+        this.phase==='outro'&&this.time>=closing))this.advance()
       return
     }
     const {run,route}=this
@@ -260,10 +271,11 @@ export class TrailDrive {
     const error=wrap(heading(run,point)-run.yaw)
     const auto=Math.abs(input.steer)<.08&&input.throttle>.01&&!input.brake
     const waiting=this.stopped
+    if(this.calling&&input.item) {this.called=true;if(!this.skip)this.skip=skips}
     if(this.kind==='six') {
       // The thing comes aboard by itself; the button only fetches it sooner.
       this.rest=waiting&&!this.home&&Math.abs(run.speed)<.35?this.rest+dt:0
-      if(waiting&&!this.home&&!this.winch&&(input.item||this.rest>=settled))this.winch=.01
+      if(waiting&&!this.home&&!this.winch&&(input.item||this.called||this.rest>=settled))this.winch=.01
     } else if(this.kind==='sled'&&run.speed>4&&!this.lift) {
       // Up through the star by itself, and as often as he likes in between.
       // From as far off that the top of the hop is where the star hangs.

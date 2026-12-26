@@ -11,7 +11,7 @@ import { blade } from './plough-blade'
 import { ploughSnow } from './plough-snow'
 import { ploughTracks } from './plough-tracks'
 import { PloughSpray } from './plough-spray'
-import { ploughOutro, routeAt, routeInto, type Drift, type PloughPlay, type PloughRoute } from './plough-play'
+import { routeAt, routeInto, type Drift, type PloughPlay, type PloughRoute } from './plough-play'
 import { road624 } from './road-624'
 
 // The world of Ljósin á Sæbóli: drifts across the last stretch of road
@@ -449,7 +449,7 @@ function churchLights(site:Site,root:T.Group) {
 // Bettý herself, as everywhere else in the game, on the step of her own door
 // at Sæból (see saebol-house.ts), with the switch for the lights beside it.
 // Drawn from the second the tractor stands in the yard.
-function betty(site:Site,wheel:boolean) {
+function betty(site:Site,wheel:boolean,lights:number) {
   const kit=new FarmKit(site.ground,site.light)
   const {p,w,d}=parcel(kit,site,'saebol')
   const wall=p.at(-w/2,0,0,-Math.PI/2).at(-1.5*d/6,0,0)
@@ -478,7 +478,7 @@ function betty(site:Site,wheel:boolean) {
   return {group,at,eye:wall.point(2.1,1.75,4.5),aim:wall.point(.55,1.28,.2),
     // t seconds after the tractor stopped: her hand stays on the switch until the lights are on.
     play(t:number,cheer:number) {
-      const acts:Act[]=[{do:'hold',t:-1,dur:ploughOutro.lights+2,at:{L:[hand.x,hand.y,hand.z]}},{do:'wave',t:ploughOutro.lights+1.4,dur:2.4}]
+      const acts:Act[]=[{do:'hold',t:-1,dur:lights+2,at:{L:[hand.x,hand.y,hand.z]}},{do:'wave',t:lights+1.4,dur:2.4}]
       if(cheer>=0)acts.push({do:'wave',t:cheer,dur:1.4})
       cast.play('betty',t,acts,{blocking:path})
     }}
@@ -841,7 +841,7 @@ export class PloughWorld {
     this.farms=houses(site,this.root,3)
     this.snow=new Snow(site.ground)
     this.root.add(this.snow.chunks,this.snow.powder)
-    this.bettyFigure=betty(site,play.wheel)
+    this.bettyFigure=betty(site,play.wheel,play.outro.lights)
     this.root.add(this.bettyFigure.group)
     // A road that is taken up again: what the blade has done stays done.
     if(play.lit)this.lamps.power.value=this.lampPower.value=(play.lit-1)*.2+.19

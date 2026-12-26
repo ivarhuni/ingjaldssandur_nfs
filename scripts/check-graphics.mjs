@@ -5,6 +5,8 @@ import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright-core'
 import { testBrowser } from './test-browser.mjs'
 import { createServer } from 'vite'
+import { menuRows, pressRow } from './menu-rows.mjs'
+import { shoreAudit } from './shore-audit.mjs'
 
 const portable = process.argv.includes('--portable')
 const out = '.studio/graphics-ui/'+(portable?'portable':'web')
@@ -34,46 +36,37 @@ try {
     button.value=0
     await new Promise(requestAnimationFrame)
   },index)
-  // #ui only: the leaving screen's copy fades out beside it for a moment.
-  const action = name=>page.locator('#ui [data-act="'+name+'"]').first()
+  const menu = menuRows(page), {action, focus, value} = menu, title = '#shore .sl-page:not([inert]) h1'
   const click = async name=>{
-    await action(name).click()
+    await pressRow(page,name)
     // A mode with a second local seat asks for the player count first.
     if(['cup','race','map','story'].includes(name) && await page.evaluate(()=>document.body.dataset.screen==='players'))
       await action('players-1').click()
   }
-  const focus = name=>page.waitForSelector('#ui [data-act="'+name+'"]:focus')
   const screen = name=>page.waitForSelector('body[data-screen="'+name+'"]')
   const key = code=>page.keyboard.press(code)
   const settings = async()=>{await click('settings');await click('quality');await screen('graphics');await focus('preset')}
   const state = ()=>page.evaluate(()=>JSON.parse(localStorage.getItem('need-for-sandur.v1')))
-  const tier = name=>page.locator('#ui .graphics-preset [data-tier="'+name+'"]').click()
+  /** One preset, whole: a detail of the player's own is gone when the preset has changed once. */
+  const tier = async name=>{
+    const all = ['low','medium','high']
+    for(let n=0;n<6;n++) {
+      const {quality,graphics} = await state(), way = all.indexOf(name)-all.indexOf(quality)
+      if(!way && !graphics) return
+      await menu.turn('preset',Math.sign(way)||(name==='high'?-1:1))
+      await page.waitForFunction(was=>{
+        const {quality,graphics} = JSON.parse(localStorage.getItem('need-for-sandur.v1'))
+        return JSON.stringify([quality,graphics])!==was
+      },JSON.stringify([quality,graphics]))
+    }
+    throw Error('the preset '+name+' was not reached')
+  }
   const layout = async(language,paused=false)=>{
     for(const [width,height] of [[1280,800],[900,560],[720,390],[390,844],[320,568]]) {
       await page.setViewportSize({width,height})
       await page.mouse.move(0,0)
-      const problems=await page.evaluate(async()=>{
-        await document.fonts.ready
-        // A resize can deal the page in again: measure where the rows settle.
-        await Promise.all(document.getAnimations().filter(a=>a.playState==='running'&&a.effect?.getComputedTiming().endTime!==Infinity).map(a=>a.finished.catch(()=>{})))
-        await new Promise(requestAnimationFrame)
-        const issues=[]
-        const all=[...document.querySelectorAll('#ui .graphics-panel > *, #ui .graphics-panel span, #ui .graphics-panel strong, #ui .graphics-panel i')]
-        for(const el of all) {
-          const r=el.getBoundingClientRect()
-          if(r.left<0 || r.right>innerWidth+.6 || r.top<0 || r.bottom>innerHeight+.6 ||
-             el.scrollWidth>el.clientWidth+2 || el.scrollHeight>el.clientHeight+2)
-            issues.push(el.outerHTML.slice(0,130))
-          if(el.matches('button') && !el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))
-            issues.push('occluded '+el.dataset.act)
-        }
-        const header=document.querySelector('#ui .inner-head').getBoundingClientRect()
-        const footer=document.querySelector('#ui footer').getBoundingClientRect()
-        if(header.bottom>all[0].getBoundingClientRect().top ||
-            footer.height && footer.top<document.querySelector('#ui .graphics-notes').getBoundingClientRect().bottom)
-          issues.push('header or footer collision')
-        return issues
-      })
+      await menu.still()
+      const problems=(await page.evaluate(shoreAudit)).wrong
       const id=language+'-'+width+(paused?'-pause':'')
       await page.screenshot({path:out+'/'+id+'.jpg',quality:92})
       assert.deepEqual(problems,[],id+' '+problems.join(', '))
@@ -88,8 +81,8 @@ try {
   await key('ArrowRight')
   await screen('graphics')
   await focus('preset')
-  assert.equal(await page.locator('#ui .inner-head h1').textContent(),'Myndgæði')
-  assert.equal(await page.locator('#ui [data-tier].chosen').getAttribute('data-tier'),'high')
+  assert.equal(await page.locator(title).textContent(),'Myndgæði')
+  assert.equal(await value('preset'),'Há')
   await layout('is')
   await tap(14)
   assert.equal((await state()).quality,'medium')
@@ -103,7 +96,7 @@ try {
   assert.deepEqual((await state()).graphics,{msaa:8})
   await tap(1)
   await focus('quality')
-  assert.match(await action('quality').textContent(),/Eigin stilling/)
+  assert.match(await value('quality'),/Eigin stilling/)
   await tap(0)
   await focus('preset')
   await key('Escape')
@@ -113,12 +106,12 @@ try {
   await Promise.all([page.waitForEvent('load'),click('language')])
   await screen('home')
   await settings()
-  assert.equal(await page.locator('#ui .inner-head h1').textContent(),'Graphics')
-  assert.match(await action('preset').getAttribute('aria-label'),/Custom/)
-  assert.match(await action('msaa').textContent(),/8× MSAA/)
+  assert.equal(await page.locator(title).textContent(),'Graphics')
+  assert.match(await value('preset'),/Custom/)
+  assert.match(await value('msaa'),/8× MSAA/)
   for(const [key,label] of Object.entries({msaa:'Multisampling Anti-Aliasing Mode',model:'Model/Texture Detail',
     shader:'Shader Detail',particles:'Particle Detail',filter:'Texture Filtering Mode'}))
-    assert.ok((await action(key).textContent()).includes(label))
+    assert.ok((await menu.says(key)).includes(label))
   await layout('en')
   await tier('high')
   assert.equal((await state()).quality,'high')
@@ -127,11 +120,11 @@ try {
   await key('ArrowDown')
   await focus('msaa')
   await key('ArrowLeft')
-  await page.waitForFunction(()=>document.querySelector('#ui [data-act="msaa"] strong').textContent.includes('2×'))
+  await page.waitForFunction(()=>document.querySelector('#shore [data-row="msaa"] .sl-value').textContent.includes('2×'))
   await key('ArrowLeft')
-  await page.waitForFunction(()=>document.querySelector('#ui [data-act="msaa"] strong').textContent.includes('Off'))
+  await page.waitForFunction(()=>document.querySelector('#shore [data-row="msaa"] .sl-value').textContent.includes('Off'))
   await click('model')
-  await action('shader').locator('[data-delta="-1"]').click()
+  await menu.turn('shader',-1)
   await click('particles')
   await click('filter')
   const overrides = {msaa:0,model:'high',shader:'low',particles:'high',filter:16}
@@ -140,10 +133,10 @@ try {
   await screen('home')
   await settings()
   assert.deepEqual((await state()).graphics,overrides)
-  assert.match(await action('model').textContent(),/High/)
-  assert.match(await action('shader').textContent(),/Low/)
-  assert.match(await action('particles').textContent(),/High/)
-  assert.match(await action('filter').textContent(),/16×/)
+  assert.match(await value('model'),/High/)
+  assert.match(await value('shader'),/Low/)
+  assert.match(await value('particles'),/High/)
+  assert.match(await value('filter'),/16×/)
   await tier('low')
   assert.equal((await state()).graphics,undefined)
   await click('back')
@@ -165,7 +158,7 @@ try {
   await tier('medium')
   await click('shader')
   await focus('shader')
-  assert.match(await page.locator('#ui .graphics-notes').textContent(),/GPU support.*next event/s)
+  assert.match(await page.locator('#shore .sl-page:not([inert]) .sl-notes').textContent(),/GPU support.*next event/s)
   await layout('en',true)
   await click('back')
   await focus('quality')

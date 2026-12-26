@@ -24,6 +24,8 @@ export interface FieldContext {
   /** The profile driver's id, for portrait art on the player's own vehicle. */
   portrait?: string
   trick?(kind:Trick | 'out', level:number, pan:number):void
+  /** Somebody stands under a roof: 0 in the open, 1 in the middle of a closed house. Wind and rain are heard as far away as that. */
+  roof?(over:number):void
   /** The lens has gone under water, or is out of it again: the world sounds like it. */
   submerge?(on:boolean):void
   townSound?(kind:TownSound, level:number, pan:number):void
@@ -54,18 +56,26 @@ export interface FieldContext {
   second?(): Pick<Drive,'steer'|'throttle'|'brake'> | undefined
   /** Sun (0) or shower (1) in a mission whose light is 'rain', over so many seconds; none: at once, behind the loading card. */
   weather?(shower:number, seconds?:number): void
+  /** How many times brighter the picture is developed than its light has it; 1 as it was. For a sky that clears while people play. */
+  expose?(k:number): void
   /** The sounds of the kitchen in the barn, while they can sound. */
   kitchen?(): import('./bakery-sound').BakerySound | undefined
   /** Things a mission has put on the meadow in its constructor: no grass grows through them. */
   stand?(things:readonly import('three').Object3D[]): void
   /** A building of the farms that is left out of the valley, for the mission brings it itself (farm-parcels.ts). */
   brings?: string
+  /** The bales of the farms within r of a place lie there no longer, until what it gives back is called. */
+  clearBales?(x:number, z:number, r:number): ()=>void
   /** What a mission drives over the meadow, once a frame: it lays the grass down and leaves tracks. The nose is at -z. */
   tread?(things:readonly import('./meadow').GrassCar[], dt:number): void
   /** Feet of animals on the meadow: one patch of it is laid over along dx, dz (meadow-tracks.ts). */
   press?(x:number, z:number, dx:number, dz:number, half:number, power?:number): void
   /** A mission's own sound kit on the road bus, made once while it can sound and thrown away with the visit. */
   soundKit?<K extends {dispose():void}>(name:string,make:(ctx:BaseAudioContext,out:AudioNode)=>K):K|undefined
+  /** For so many seconds nothing else is heard: the breath before something great lands. */
+  breath?(seconds:number):void
+  /** Two on the halves of one keyboard: whose half has W. Undefined for one player, and with a pad. */
+  wasd?():'driver'|'helper'|undefined
   /** Both heroes' pedals, 0 to 1, driving or not: a film answers each of them. */
   heroPedals?(): {aron:number, joi:number}
   /** Single effects on the road share the scene shelf without taking its voice. */

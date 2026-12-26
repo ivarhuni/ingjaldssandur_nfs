@@ -4,12 +4,16 @@ import { activeGraphics } from './graphics'
 import { transferGLSL } from './hdr'
 import { halves, worldDrawing } from './light-formats'
 import { dispose } from './scene-assets'
+import { drawOnly } from './frame-list'
+import { paintsFor } from './paint-ground'
+import { PaintList } from './paint-list'
 
 // What stands round a car, for its lacquer to mirror (lacquer.ts). The world
 // is drawn into a small cube with the programs of the main picture, so it
 // links nothing new: all six sides at once in the garage and wherever a car
 // has just been put, then one side a frame while it drives. At speed nobody
-// can tell that a door shows the road of five frames ago.
+// can tell that a door shows the road of five frames ago. Outdoors only what
+// a door can show goes into it (paint-list.ts).
 
 // One side at a time is drawn on a plate made like the main picture, with its
 // samples and its depth, and then laid into the cube. Drawn straight into the
@@ -129,7 +133,9 @@ export class Surroundings {
   private step = 0
   private readonly last = new T.Vector3()
   private readonly at = new T.Vector4()
+  private readonly eye = new T.Vector3()
   private readonly room = new T.Vector4()
+  private readonly list = new PaintList()
 
   constructor(private readonly renderer:T.WebGLRenderer) {}
 
@@ -157,7 +163,7 @@ export class Surroundings {
     return plate
   }
 
-  private draw(scene:T.Scene,sides:readonly number[],hidden:readonly T.Object3D[],corner = false) {
+  private draw(scene:T.Scene,sides:readonly number[],hidden:readonly T.Object3D[],short = false,corner = false,spare = .4) {
     const plate = this.like(this.cube!.width), lay = this.lay ??= layIn()
     if(corner) plate.scissor.set(0,0,1,1)
     plate.scissorTest = corner
@@ -177,7 +183,11 @@ export class Surroundings {
         // The smaller copies are made once, after the last side.
         texture.generateMipmaps = i===sides.length-1
         r.setRenderTarget(plate)
-        r.render(scene,this.probe!.children[side] as T.Camera)
+        const lens = this.probe!.children[side] as T.PerspectiveCamera
+        if(short) try {
+          drawOnly(scene,this.list.gather(scene,lens,this.eye.copy(this.probe!.position),spare/sides.length),()=>r.render(scene,lens))
+        } finally { this.list.done() }
+        else r.render(scene,lens)
         r.setRenderTarget(this.cube!,side)
         lay.render(r)
       }
@@ -199,7 +209,9 @@ export class Surroundings {
   prime(scene:T.Scene,eye:T.Vector3) {
     this.open(256)
     this.at.set(eye.x,eye.y,eye.z,eye.y)
-    this.draw(scene,[0],[],true)
+    this.draw(scene,[0],[],false,true)
+    // The ground of the short list hangs in no scene: this is its first draw.
+    if(scene.children.some(paintsFor)) this.draw(scene,[0],[],true,true)
   }
 
   /** A car in the workshop. The room is seen once and in full: nothing in it moves but the car. */
@@ -233,8 +245,8 @@ export class Surroundings {
   /** The room has changed: look at it again. */
   again() { this.scene = this.lit = undefined }
 
-  /** The road round a car whose wheels stand at. From far off its first look will do. */
-  follow(scene:T.Scene,at:T.Vector3,hidden:readonly T.Object3D[],near = true) {
+  /** The road round a car whose wheels stand at. From far off its first look will do. spare: see PaintList.gather, for all the sides of it together. */
+  follow(scene:T.Scene,at:T.Vector3,hidden:readonly T.Object3D[],near = true,spare?:number) {
     if(!near && this.scene===scene) return this.show()
     this.open(256)
     const put = this.scene!==scene || this.last.distanceToSquared(at)>400
@@ -242,7 +254,7 @@ export class Surroundings {
     this.last.copy(at)
     this.at.set(at.x,at.y+.95,at.z,at.y)
     this.room.setScalar(0)
-    this.draw(scene,put ? all : [turns[this.step++%turns.length]],hidden)
+    this.draw(scene,put ? all : [turns[this.step++%turns.length]],hidden,true,false,spare)
   }
 
   /** From here on the paint mirrors this cube. */
@@ -263,6 +275,7 @@ export class Surroundings {
     this.cube?.dispose()
     this.plate?.dispose()
     this.light?.dispose()
+    this.list.clear()
     this.cube = this.plate = this.probe = this.scene = this.light = this.lit = undefined
   }
 }

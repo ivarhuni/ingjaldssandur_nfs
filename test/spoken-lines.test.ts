@@ -2,18 +2,19 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { test, type TestContext } from 'node:test'
 import { lummurWords } from '../src/bakery-words'
-import { ChristmasDrive } from '../src/christmas-drive'
+import { ChristmasDrive, finale } from '../src/christmas-drive'
 import { sceneLines } from '../src/cutscene'
 import { films } from '../src/cutscenes'
 import { heliCues } from '../src/flight-heli-cues'
 import { FlightPlay, flightIntro } from '../src/flight-play'
 import { isIcelandic, setLanguage } from '../src/i18n'
 import { rivalLines } from '../src/kappakort-lines'
-import { line as kubbLine } from '../src/kubb'
+import { crowned, line as kubbLine } from '../src/kubb'
 import { KubbMatch } from '../src/kubb-match'
 import { lines as riverWords } from '../src/fishing-words'
 import { speakers as boxWords } from '../src/missions/kassabill/lines'
 import { parts } from '../src/missions/kassabill/parts'
+import { callers, countId, counts, spoken as partyWords } from '../src/party/words'
 import { neonPlaces } from '../src/neon-save'
 import { leverVoice } from '../src/neon-scene'
 import { ploughClip, ploughLines } from '../src/plough-play'
@@ -66,8 +67,14 @@ async function everyLine() {
     const here='missions/'+dir.name+'/'
     const file=readdirSync(new URL('../src/'+here,import.meta.url)).find(f=>f==='words.ts'||f==='lines.ts')
     if(!file||dir.name==='kassabill')continue
-    for(const words of Object.values(await import(`../src/${here}${file}`)))table('Mission '+dir.name,words as Record<string,{is:string}>,source(here))
+    // Beside what is said there may stand what is only shown: the name, the signs, the tasks of the pause page.
+    const spoken=Object.values(await import(`../src/${here}${file}`)).filter((words):words is Record<string,{is:string}>=>!!words&&typeof words==='object'&&!Array.isArray(words)&&Object.values(words).every(line=>typeof (line as {is?:unknown})?.is==='string'))
+    assert.ok(spoken.length,'Mission '+dir.name+' has no lines')
+    for(const words of spoken)table('Mission '+dir.name,words,source(here))
   }
+  // The celebration: whoever holds the blanket counts, and says something at the end or when they flew past it.
+  for(const [id,{is}] of Object.entries(partyWords))add('The celebration',id,is)
+  for(const who of callers)counts.forEach(({is},n)=>add('The celebration, the count',countId(who,n),is))
   table('Veiðiferð',riverWords,readFileSync(new URL('../src/fishing.ts',import.meta.url),'utf8'))
   // The type of its table keeps the soap-box race to the lines it calls.
   for(const [id,{is}] of Object.entries(boxWords))add('Kassabíll',id,is)
@@ -105,7 +112,7 @@ async function everyLine() {
       }
     }
     play.phase='outro'
-    add('Flight '+id,activityVoiceId(id,'outro',0),play.line.text)
+    add('Flight '+id,`host-${id}-outro-1`,play.line.text)
   }
   heliCues.forEach((cue,i)=>{if(cue.kind!=='intro'&&cue.kind!=='outro')add('Flight heli',activityVoiceId('heli','drive',i),cue.is)})
 
@@ -115,8 +122,8 @@ async function everyLine() {
     add('Trail '+kind,`host-${kind}-1`,trailWords(play))
     if(kind==='sled')add('Trail sled in the story','host-sled-2',trailWords(play,true))
     play.phase='outro'
-    add('Trail '+kind,activityVoiceId(kind,'outro',0),trailWords(play))
-    if(kind==='quad')add('Trail quad in the story',activityVoiceId(kind,'outro',1),trailWords(play,true))
+    add('Trail '+kind,`host-${kind}-outro-1`,trailWords(play))
+    if(kind==='quad')add('Trail quad in the story','host-quad-outro-2',trailWords(play,true))
   }
 
   const kubb=new KubbMatch(false)
@@ -126,19 +133,17 @@ async function everyLine() {
     add('Kubb',`host-kubb-${round+1}`,kubbLine(kubb))
     kubb.phase='outro'
     kubb.result='win'
-    add('Kubb',activityVoiceId('kubb','outro',round),kubbLine(kubb))
+    if(round<2)add('Kubb',activityVoiceId('kubb','outro',round),kubbLine(kubb))
+    else add('Kubb','host-kubb-outro-3',crowned())
   }
 
   const lights=new ChristmasDrive(false)
   for(;lights.phase==='intro';lights.advance())add('Jólaljós',`host-christmas-${lights.line.clip+1}`,lights.line.text)
   for(lights.leg=1;lights.leg<4;lights.leg++)add('Jólaljós',activityVoiceId('christmas','drive',lights.leg),lights.line.text)
-  lights.leg=3
-  lights.phase='finale'
-  for(lights.lineIndex=0;lights.lineIndex<lights.lineCount;lights.lineIndex++)
-    add('Jólaljós',activityVoiceId('christmas','finale',lights.line.clip),lights.line.text)
+  for(const line of finale)add('Jólaljós','host-christmas-finale-'+(line.clip+1),line.text)
 
   add('Fuglamyndir','host-birds-1',wildlifeConversation(false))
-  add('Fuglamyndir',activityVoiceId('birds','outro',0),wildlifeConversation(true))
+  add('Fuglamyndir','host-birds-outro-1',wildlifeConversation(true))
   for(let i=0;i<3;i++)add('Fuglamyndir, the bird','birds-'+(i+1),caption(i))
 
   const levers={pull:'Taktu í rofann',cord:'Togaðu í snúruna',great:'Taktu í stóra rofann',bridge:'Aktu yfir brúna'}

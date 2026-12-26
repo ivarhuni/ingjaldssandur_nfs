@@ -28,6 +28,8 @@ const rooms:Readonly<Record<WorldPart,number>>={egg:8,eggCracked:8,shell:16,chic
 const heavy:readonly WorldPart[]=['egg','eggCracked','ironLid','ironBase','drone','ram','chick','balloon','umbrella','bakedCar','jumper','jumperTall']
 const parts:Readonly<Record<FarmKind,readonly WorldPart[]>>={egg:['egg','eggCracked','shell','chick'],slurry:['puddle','lump'],waffle:['ironLid','ironBase','bakedCar'],
   crane:['drone','blades','magnet'],ram:['ram'],jumper:['jumper','jumperTall','sleeve','bobble'],umbrella:['umbrella'],balloon:['balloon','rope'],elf:['hiddenOne'],geyser:['pool','plume']}
+/** All of them, in the order the shows hang them up. */
+export const farmParts=():readonly WorldPart[]=>order.flatMap(kind=>[...parts[kind],...(kind==='crane' ? ['rope' as const] : [])])
 
 class Paper {
   readonly mesh:T.InstancedMesh

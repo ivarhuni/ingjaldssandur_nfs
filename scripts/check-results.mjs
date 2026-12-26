@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { checkRenderer } from './check-renderer.mjs'
+import { inHand, rowOf } from './menu-rows.mjs'
 
 const variant = process.argv.includes('--portable') ? 'portable' : 'web'
 const scratch = fileURLToPath(new URL('../.studio/valley/results/',import.meta.url))
@@ -130,7 +131,7 @@ async function run({page,screen,click,action}) {
     }
   })
   const tap = index => page.evaluate(i=>window.resultPad.tap(i),index)
-  const focus = () => page.evaluate(()=>document.activeElement.dataset.act)
+  const focus = () => page.evaluate(inHand)
   const shot = name => page.screenshot({path:scratch+variant+'-'+name+'.jpg',quality:90})
   const protectedResult = async (name,target,expected) => {
     await status('driving',name)
@@ -216,7 +217,7 @@ async function run({page,screen,click,action}) {
   await tap(9)
   await screen('pause')
   await click('home')
-  await page.locator('.abandon [data-act=keep]').waitFor()
+  await page.locator(rowOf('keep')).first().waitFor()
   await tap(1)
   await action('resume').waitFor()
   await tap(0)

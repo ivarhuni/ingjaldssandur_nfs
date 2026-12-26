@@ -33,6 +33,8 @@ export class MissionHost {
   silence=99
   /** The last line that was said, for whoever counts on it. */
   last?:string
+  /** What the mission itself has to say at the photograph, in place of the neighbours' word. */
+  readonly parting:string[]=[]
 
   constructor(layer:HTMLElement|undefined,private readonly ctx:FieldContext) {
     if(layer)this.plate=new GlassPlate(layer)

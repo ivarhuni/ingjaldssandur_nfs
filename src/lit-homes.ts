@@ -341,10 +341,16 @@ export function homeByHand(scenery: object, id: string, at: T.Vector3) {
   valley.byHand = true
   if (dwellings[id]) valley.homes.push({ place: dwellings[id], x: at.x, z: at.z })
 }
+/** Does this scenery have a house that was built by hand? */
+export const isByHand = (scenery: object) => !!valleys.get(scenery)?.byHand
 /** Its things look up, before each picture, how far their home has come. */
 export function followsHome(scenery: object, mesh: T.Mesh) {
   const valley = valleys.get(scenery)!
   mesh.onBeforeRender = () => follow(valley)
+}
+/** For a light on the ground that somebody else has drawn: before each picture, how far on the lamp of that yard is. Where the houses are models it burns on. */
+export function followsYardLamp(mesh: T.Mesh, place: NeonPlace, set: (k: number) => void) {
+  mesh.onBeforeRender = () => set(drawn?.byHand ? lampAt(yard, power.of.get(place) ?? 1) : 1)
 }
 /** The light on the ground of such a yard, and the church. */
 export function yardByHand(scenery: object, root: T.Object3D, glows: readonly Glow[]) {

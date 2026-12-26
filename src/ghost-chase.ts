@@ -704,6 +704,8 @@ export class GhostChase implements FamilyField {
     const {play,ctx,card}=this, found=play.caught.filter(c=>c!==undefined).length
     if(input.kvitta)this.bell.answer()
     play.update(dt,input)
+    // It has gone in among the rocks: from here on the hunt only rolls out.
+    if(play.stage==='gone')ctx.kit?.won()
     if(play.caught.filter(c=>c!==undefined).length>found) {
       ctx.chime?.([659.26,783.99,987.77][found])
       ctx.sceneCue?.('glint',{gain:.6})

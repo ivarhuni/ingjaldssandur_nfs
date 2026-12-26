@@ -68,6 +68,19 @@ function footprints(capacity: number) {
   return new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1).rotateX(-Math.PI / 2),material,capacity)
 }
 
+/** Metres from the middle of the water to dry ground, by how high the ground lies over the water so many metres out. half: half the width of the river there.
+ *  A point of gravel runs out flat under the water, so look on until the ground is dry. Where it never is there is no bank to stand on. */
+export function waterline(above: (d: number) => number, half: number) {
+  let lo = half * .52, hi = half * 1.49
+  while (above(hi) < 0) if ((hi += .5) > half * 2.5) return
+  for (let j = 0; j < 5; j++) {
+    const d = (lo + hi) * .5
+    if (above(d) < 0) lo = d
+    else hi = d
+  }
+  return hi
+}
+
 export function riverbank(track: Track, light: SkyLight, texture?: THREE.Texture): THREE.Group {
   const root = new THREE.Group()
   root.name = 'Áin | meadow bends'
@@ -223,12 +236,8 @@ export function riverbank(track: Track, light: SkyLight, texture?: THREE.Texture
       const t = random()
       const x = a.x + t * dx, z = a.z + t * dz, level = a.y + (b.y - a.y) * t + .04
       const nx = -uz * side, nz = ux * side
-      let lo = width * .52, hi = width * 1.49
-      for (let j = 0; j < 5; j++) {
-        const d = (lo + hi) * .5
-        if (land.height(x + nx * d,z + nz * d) < level) lo = d
-        else hi = d
-      }
+      const hi = waterline(d => land.height(x + nx * d,z + nz * d) - level, (a.width ?? width) + ((b.width ?? width) - (a.width ?? width)) * t)
+      if (hi === undefined) continue
       const near = b.z < 82
       const density = random()
       const stones = Math.floor((near ? 34 : 13) * density ** 2.2) + 2

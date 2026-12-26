@@ -104,7 +104,7 @@ test('a bird walks six seconds before anything is asked, and the next one comes 
   }
 })
 
-test('an interrupted album goes on where it was, including a final celebration',()=>{
+test('an interrupted album goes on where it was, and a full one begins anew',()=>{
   const store=memory()
   const play=new WildlifePlay(true,store)
   play.advance()
@@ -112,8 +112,9 @@ test('an interrupted album goes on where it was, including a final celebration',
     until(play,follow)
     play.update(.1,{...idle,item:true})
     const resumed=new WildlifePlay(true,store)
-    assert.equal(resumed.count,i+1)
-    assert.equal(resumed.phase,i===wildlifeCount-1?'outro':'drive')
+    const full=i===wildlifeCount-1
+    assert.equal(resumed.count,full?0:i+1)
+    assert.equal(resumed.phase,full?'intro':'drive')
     until(play,idle,()=>play.phase==='outro'||play.index===i+1)
   }
   new WildlifePlay(true,store).advance()

@@ -1,3 +1,4 @@
+import { aheadSteps } from './ahead'
 import { lundiBody } from './lundi'
 import { coachOf } from './coachwork'
 import { modelledBody } from './coachwork-body'
@@ -54,7 +55,7 @@ export function* vehicleSteps(car: Car, tune: Tune): Steps<VehicleModel> {
   return vehicle
 }
 function* bodySteps(car: Car, tune: Tune): Steps<VehicleModel> {
-  if (!car.id.startsWith('massey')) yield* lampSteps()
+  if (!car.id.startsWith('massey')) yield* aheadSteps('prints', lampSteps(), 'print of the lamps')
   if (car.id === 'lundi') return yield* finishRoadCar(car,tune,yield* lundiBody(car,tune))
   if (car.id === 'toggi') return yield* finishRoadCar(car,tune,yield* toggiBody(car,tune))
   if (car.id === 'motorbike') return yield* motorbikeSteps(car, tune)

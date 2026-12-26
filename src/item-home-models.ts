@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { Kit, type ItemModel, type Part } from './item-models'
 import { flatten, forged } from './item-models/coat'
-import { shade } from './item-models/shade'
+import { shade, whenShaded } from './item-models/shade'
 import { arc, Forge, type Cut, type Point, type Spot } from './item-models/forge'
 import { band, cradle, eyelet, handle, shoe } from './item-models/fittings'
 import { stock as s } from './item-models/paints'
@@ -122,7 +122,8 @@ export function baleFlight():FlightParts {
   const cast=(draw:(f:Forge)=>void, shaded=false)=>{
     const g=forged(draw,fine)
     if(shaded)shade([{geometry:g,matrix:new T.Matrix4(),fresh:true}],undefined,.03)
-    if(!fine)flatten(g)
+    // The shade is read out of what flattening throws away, and made in steps it lies later.
+    if(!fine)whenShaded(()=>{flatten(g)})
     return g
   }
   const roll=cast(f=>f.at([0,0,0],()=>bale(f),[0,Math.PI/2,0]),true)
@@ -136,7 +137,9 @@ export function baleFlight():FlightParts {
       f.at([(rnd(i)-.5)*1.5,.06+(.10+rise)*rnd(i+20)*1.8,z],()=>f.block([0,0,0],[l,.007,.0045],i%3 ? s.hay : s.stubble,{bevel:.0008}),[i*1.3,i*2.1,i*.7])
     }
   })
-  return flightParts[grade]={roll,spark:cast(f=>spark(f,.26)),shadow,straw}
+  const parts={roll,spark:cast(f=>spark(f,.26)),shadow,straw}
+  whenShaded(()=>{flightParts[grade]??=parts})
+  return parts
 }
 
 // A curling water wall either side of the car and a bow wave in front:

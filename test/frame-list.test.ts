@@ -380,3 +380,50 @@ test('a reflection reuses the shadow map without rebuilding car batches or chang
   assert.equal(draws, 4)
   list.detach()
 })
+
+test('what stands as it stood is not rebuilt, and every shown matrix is still the one Three would make', t => {
+  let seed = 7
+  const random = () => (seed = seed * 48271 % 2147483647) / 2147483647, pick = (n: number) => Math.floor(random() * n)
+  // Two of the same tree. One is walked by Three, the other by the list.
+  const grow = () => Array.from({ length: 60 }, (_, i) => Object.assign(new T.Group(), { name: String(i) }))
+  const trees = [grow(), grow()], root = trees.map(() => new T.Group())
+  const parents = trees[0].map((_, i) => pick(i + 1) - 1), auto = trees[0].map(() => random() < .7), own = trees[0].map(() => random() < .93)
+  trees.forEach((tree, k) => tree.forEach((node, i) => {
+    node.matrixAutoUpdate = auto[i]
+    node.matrixWorldAutoUpdate = own[i]
+    ;(parents[i] < 0 ? root[k] : tree[parents[i]]).add(node)
+  }))
+  const under = (tree: T.Object3D[], i: number, j: number) => { for (let o: T.Object3D | null = tree[j]; o; o = o.parent) if (o === tree[i]) return true; return false }
+  const spare = new T.Object3D()
+  for (let step = 0; step < 3000; step++) {
+    const i = pick(60), j = pick(60), what = pick(8), [x, y, z] = [random(), random(), random()]
+    trees.forEach((tree, k) => {
+      const node = tree[i]
+      if (what === 0) node.position.set(x, y, z)
+      else if (what === 1) node.rotation.set(x, y, z)
+      else if (what === 2) node.scale.set(1 + x, 1 + y, 1 + z)
+      else if (what === 3) node.visible = !node.visible
+      else if (what === 4 && !under(tree, i, j)) tree[j].add(node)
+      // Whoever writes a matrix below something that moves need not say so.
+      else if (what === 5 && !node.matrixAutoUpdate) node.matrix.makeTranslation(x, y, z)
+      else if (what === 6) {
+        // Posed for a measurement, and put back.
+        spare.position.copy(node.position)
+        node.position.set(z, x, y)
+        if (step % 2) node.updateMatrixWorld(true)
+        else node.updateWorldMatrix(true, true)
+        node.position.copy(spare.position)
+      } else if (what === 7) root[k].position.x = x
+    })
+    root[0].updateMatrixWorld()
+    updateShown(root[1])
+    root[1].traverseVisible(node => {
+      if (node === root[1]) return
+      assert.deepEqual(node.matrixWorld.elements, trees[0][Number(node.name)].matrixWorld.elements, `step ${step}, op ${what}: ${node.name}`)
+    })
+  }
+  // Nothing moves any more: nobody composes or multiplies.
+  const composed = t.mock.method(T.Matrix4.prototype, 'compose')
+  updateShown(root[1])
+  assert.equal(composed.mock.callCount(), 0)
+})

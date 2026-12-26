@@ -40,6 +40,33 @@ test('whoever goes round the great place through the heath lights no arch for th
   assert.ok(!green(), 'beside the road')
 })
 
+test('a lens that looks elsewhere draws no toy of a car on the signs, and one that looks at it does', () => {
+  const { first, second } = pair(), place = trickPlaces(track)[0]
+  const signs = new TrickSigns(track, 'day', false, roots(first).slice(0, 2).map((root, i) => ({ root, tall: hasTallCab(first.racers[i].car) })))
+  const lens = new T.PerspectiveCamera(60, 1, .3, 900), view = new T.Frustum(), toys: T.Mesh[] = []
+  Object.assign(first.player, { distance: place.spec.start - 60, lateral: 0 })
+  signs.root.traverse(o => { if (o.name === 'The very car') toys.push(o as T.Mesh) })
+  assert.ok(toys.length >= 2)
+  for (let k = 0; k < 200; k++) {
+    signs.update(1 / 20, first, second, true)
+    signs.root.updateMatrixWorld()
+    for (const toy of toys) {
+      const middle = new T.Vector3().setFromMatrixPosition(toy.matrixWorld)
+      for (const away of [false, true]) {
+        lens.position.copy(middle).add(new T.Vector3(0, 2, 30))
+        lens.lookAt(away ? middle.clone().setZ(middle.z + 90) : middle)
+        lens.updateMatrixWorld()
+        view.setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(lens.projectionMatrix, lens.matrixWorldInverse))
+        assert.equal(!toy.frustumCulled || view.intersectsObject(toy), !away)
+      }
+      // The ball it is judged by holds all of it, however it turns.
+      if (k % 40) continue
+      const ball = toy.geometry.boundingSphere!.clone().applyMatrix4(toy.matrixWorld), at = toy.geometry.attributes.position, v = new T.Vector3()
+      for (let i = 0; i < at.count; i += 7) assert.ok(ball.distanceToPoint(v.fromBufferAttribute(at as T.BufferAttribute, i).applyMatrix4(toy.matrixWorld)) < .001)
+    }
+  }
+})
+
 test('one of two is home: the fire of the other burns no faster', () => {
   activateGraphics({ quality: 'high' })
   const { first, second } = pair(), fx = new TrackPowers(track, 'day'), nitro = fx.nitro!

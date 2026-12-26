@@ -8,7 +8,7 @@ import { grandSky } from './sky-show'
 import { breathe, evening } from './sky-mood'
 import type { Steps } from './steps'
 import { aurora as northern } from './aurora'
-import { layLight, noLight, plainLight } from './aurora-light'
+import { layLight, noLight, plainLight, snowyLight } from './aurora-light'
 import { AuroraMood } from './aurora-mood'
 import { halves } from './light-formats'
 import { aerialGLSL, aerialLook, aerialUniforms, aimAerial, bankAir, clearAerial, setAerial, skyBank, skyBankGLSL } from './aerial-fog'
@@ -311,6 +311,9 @@ export function settingSun(key: THREE.Vector3, age: number, out = new THREE.Vect
   return out.set(key.x / span, .052 + (.004 - .052) * ease - .020 * after, key.z / span).normalize()
 }
 
+/** The simple evening sky of Medium and Low: how much of its red it keeps, and the haze it ends in. With all of it the sky was one salmon from edge to edge; half of it leaves gold round the sun and blue overhead, as on High. */
+// High on a card without half floats draws this simple sky too, and may have the prettier one.
+const eveningRed = .5, eveningHaze = '#e2b089'
 const names = { rain: 'Rain', aurora: 'Aurora', day: 'Daylight', sunset: 'Sunset' } as const
 
 /** The lamps of the scene while a shower goes over: a low, warm sun comes out, and the grey light of the whole sky goes down a little. */
@@ -392,7 +395,7 @@ export function makeSky(track: Track, light: SkyLight = 'aurora', winter = false
   const snow = winter && high
   const fog = snow
     ? { day: '#cadbe6', sunset: '#d6aba4', aurora: '#1b2c3f', rain: '#899fae' }[light]
-    : { day: '#b2cfdf', sunset: '#de9986', aurora: weather[track.theme].fog, rain: '#738d9d' }[light]
+    : { day: '#b2cfdf', sunset: eveningHaze, aurora: weather[track.theme].fog, rain: '#738d9d' }[light]
   // Even a black probe at the 6.5 km far plane fades into the horizon
   // within half an 8-bit colour step, including above the pass.
   const density = rain ? .000594 : light === 'aurora' ? weather[track.theme].density * .81 : .00039
@@ -418,7 +421,7 @@ export function makeSky(track: Track, light: SkyLight = 'aurora', winter = false
       dance: { value: new THREE.Vector2(0, .3) },
       winter: { value: Number(snow) },
       lightDirection: { value: skyDirection(track, light) },
-      golden: { value: Number(light === 'sunset') },
+      golden: { value: light === 'sunset' ? eveningRed : 0 },
       ...aerialUniforms, skyBank,
     },
     vertexShader,
@@ -452,7 +455,7 @@ export function makeSky(track: Track, light: SkyLight = 'aurora', winter = false
     northern.under(curtains)
     material.uniforms.activity.value = aurora * (.35 + .72 * curtains.bright)
     material.uniforms.dance.value.set(curtains.boil, Math.min(1.6, curtains.quick))
-    layLight(plainLight, curtains.bright, curtains.boil * .9, .14)
+    layLight(winter ? snowyLight : plainLight, curtains.bright, curtains.boil * .9, .14)
   }
   function update(dt: number, camera: THREE.Camera, _motion = true) {
     time.value += dt

@@ -57,7 +57,6 @@ export class OverTheMountain implements MissionField {
   private last: PartId | '' = ''
   private flight = -1
   private readonly takeOff = new T.Vector3()
-  private relit = 0
   private readonly quiet: Record<string, number> = {}
   private leapt = false
 
@@ -150,11 +149,7 @@ export class OverTheMountain implements MissionField {
   private finale(): Shot[] {
     const party = this.world.party!, on = () => ({ x: party.at.x, z: party.at.z, yaw: party.at.yaw })
     return [
-      { secs: 2.4, on, join: 0, begin: () => { this.ride.put(tableAt.s - .2, 0); this.ride.lat = .55; this.flight = 0 }, from: { eye: [-4.7, 1.75, 4.4], aim: [-.35, 1.0, 0], fov: 46 }, to: { eye: [-4.5, 1.72, 4.2], aim: [-.3, 1.0, 0], fov: 46 } },
-      { secs: 4.4, on, join: 0, from: { eye: [-3.7, 1.72, 2.95], aim: [.1, 1.22, .42], fov: 43 }, to: { eye: [-3.6, 1.7, 2.8], aim: [.1, 1.22, .42], fov: 43 },
-        begin: () => { const w = this.cake.shape; const id = w === 'tower' ? 'fjall-16' : w === 'leaning' ? 'fjall-17' : 'fjall-18'; this.once(storyVoiceClips[id] ? id : 'fjall-19') },
-        act: t => { if (t > .6 + this.relit * .24 && this.cake.lit < 10) { this.relit++; this.cake.light(1) } } },
-    ]
+      { secs: 1.65, on, join: 0, begin: () => { this.ride.put(tableAt.s - .2, 0); this.ride.lat = .55; this.flight = 0 }, from: { eye: [-4.7, 1.75, 4.4], aim: [-.35, 1.0, 0], fov: 46 }, to: { eye: [-4.5, 1.72, 4.2], aim: [-.3, 1.0, 0], fov: 46 } },    ]
   }
 
   advance() {}
@@ -194,8 +189,7 @@ export class OverTheMountain implements MissionField {
     if (playing && !w.night && !this.leapt && r.s > cloudAt - 15) { this.leapt = true; r.fling(8.4, 11); ctx.sceneCue?.('gust', { gain: .8 }); frame.guide.clear() }
     if (this.beat === 'ride' && !w.night && this.leapt && r.airTime > .62 && frame.playing) { this.beat = 'cloud'; frame.film(this.cloudFilm(), { wipe: 'cloud', after: () => this.go(), land: 1.5 }) }
     if (this.beat === 'ride' && w.night && playing && tableAt.s - 1.6 - r.s < r.vs * r.vs / 11) this.arrive()
-    if (this.beat === 'end' && this.flight < 0 && r.vs < 2.2 && frame.playing) { frame.film(this.finale(), { after: () => this.over(), land: 0 }) }
-    if (this.beat === 'won') { const before = this.won; this.won += dt; if (before < 1 && this.won >= 1) this.once('fjall-19') }
+    if (this.beat === 'end' && this.flight < 0 && r.vs < 9 && frame.playing) { frame.film(this.finale(), { after: () => this.over(), land: 0 }) }
     // The strip is the whole way over the mountain with the cake.
     if (playing) frame.steps?.(0, 1, { part: r.s / length })
     this.dial?.show?.(playing)
@@ -225,6 +219,8 @@ export class OverTheMountain implements MissionField {
   /** They let go of the gas by themselves, and stop beside the table. */
   private arrive() {
     this.beat = 'end'
+    // The cake has come over the mountain: what follows is a film.
+    this.frame.won?.()
     this.frame.guide.clear()
   }
   /** The cake jumps off by itself. It knows where it belongs. */
@@ -254,6 +250,10 @@ export class OverTheMountain implements MissionField {
     this.ctx.parkMotor?.()
     this.beat = 'won'
     this.phase = 'outro'
+    // What she thinks of the cake goes on over the leap; her thanks wait for the photograph.
+    const id = shape === 'tower' ? 'fjall-16' : shape === 'leaning' ? 'fjall-17' : 'fjall-18', heard = !!storyVoiceClips[id]
+    this.once(heard ? id : 'fjall-19')
+    if (heard) this.ctx.kit?.host.parting.push('fjall-19')
     // They stand there already: nobody leaps over the table.
     const floor = (right: number) => { const x = party.at.x + Math.sin(out) * 1.0 + Math.cos(out) * right, z = party.at.z - Math.cos(out) * 1.0 + Math.sin(out) * right; return { x, y: this.ctx.ground(x, z), z } }
     this.frame.win({

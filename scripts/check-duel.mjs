@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { checkRenderer } from './check-renderer.mjs'
+import { inHand } from './menu-rows.mjs'
 
 const assist=process.argv.includes('--assist')
 const rain=process.argv.includes('--rain')
@@ -64,7 +65,7 @@ await checkRenderer(assist?'assist-duel':'duel',async({page, action, click, scre
   await shot('pass-handoff')
   const time=await page.locator('.standings strong').innerText()
   console.log('Player 1',time)
-  assert.equal(await page.evaluate(()=>document.activeElement.dataset.act),'handoff')
+  assert.equal(await page.evaluate(inHand),'handoff')
   await key('Enter')
   await screen('driver')
   await checkGuest('siggi')
@@ -72,7 +73,7 @@ await checkRenderer(assist?'assist-duel':'duel',async({page, action, click, scre
   await key('Escape')
   await screen('finish')
   assert.equal(await page.locator('.duel-results .standings strong').innerText(),time)
-  assert.equal(await page.evaluate(()=>document.activeElement.dataset.act),'handoff')
+  assert.equal(await page.evaluate(inHand),'handoff')
   assert.deepEqual(await savedDriver(),owner)
   await key('Enter')
   await screen('driver')

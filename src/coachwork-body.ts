@@ -1,6 +1,8 @@
 import * as T from 'three'
 import { lampGlow } from './body-glow'
 import { atlas, makeLivery } from './body-livery'
+import { glassBolt } from './bolt-livery'
+import { hasBolt } from './cars'
 import { BodyMesh, clamp, panelGrids, type P } from './body-mesh'
 import type { Glasshouse } from './cabin-glass'
 import { joinSheets, plainCopies, type Coach, type Finish } from './coachwork'
@@ -124,6 +126,12 @@ export function* modelledBody(car: Car, tune: Tune, coach: Coach, number: string
   const [ahead, behind] = m.plates.map(([x, y, z]): P => [x, y + rise, z])
   plate(-1, ahead, .520, .122)
   plate(1, behind, .520, .125)
+
+  // The lightning on the rear window, a sticker below the wiper.
+  if (tune.bolt && hasBolt(car)) {
+    const { x, y, width, height } = glassBolt
+    g.grid(decal, 16, 6, (u, v) => house.screen(1, 1.84 * (u - .5), .07 + .86 * v, .004), (u, v) => atlas(x + width * u, y + height * (1 - v)))
+  }
 
   if (tune.neon) for (const s of sides) {
     g.beam(neon, [s * (W - .075), .158 + rise, m.front + .47], [s * (W - .075), .158 + rise, m.rear - .47], .014, .012)

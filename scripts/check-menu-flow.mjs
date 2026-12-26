@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { checkRenderer } from './check-renderer.mjs'
 import { homeShown } from './home-first.mjs'
 import { frameGate } from './frame-gate.mjs'
+import { inHand } from './menu-rows.mjs'
 
 // The menu CI step (decision 10.6; Lane A's done-when 1 to 7 and 9 in 10.2).
 // Nothing seeds sandur.arrived here: each arrival case clears it and reloads.
@@ -13,11 +14,11 @@ const soloCup = JSON.stringify({version:3,route:['brekka','saebol','airport'],
 
 await checkRenderer('menu-flow', async({page, action, screen, key, shot})=>{
   const gateFailures = []
-  const current = ()=>page.evaluate(()=>{
+  const current = async()=>await page.evaluate(()=>document.activeElement?.dataset.home) ?? page.evaluate(inHand)
+  const focusOn = id=>page.waitForFunction(id=>{
     const el = document.activeElement
-    return el?.dataset.home ?? el?.dataset.act
-  })
-  const focusOn = id=>page.waitForFunction(id=>(document.activeElement?.dataset.home ?? document.activeElement?.dataset.act)===id, id, {timeout:4000})
+    return (el?.dataset.home ?? el?.closest('#shore [data-row]')?.dataset.row ?? el?.dataset.act)===id
+  }, id, {timeout:4000})
     .catch(async()=>{ throw new Error('expected focus on '+id+', found '+await current()+' on '+await page.evaluate(()=>document.body.dataset.screen)) })
   const on = async(id, focus)=>{ await screen(id); if(focus) await focusOn(focus) }
   /** Home stands there, and its first card of that day has the focus. */
@@ -81,10 +82,13 @@ await checkRenderer('menu-flow', async({page, action, screen, key, shot})=>{
   // Coming back to home in the same session plays no arrival, nor does a reload.
   await page.evaluate(()=>{ window.__world = document.querySelector('#world') })
   await action('settings').click()
-  await on('settings')
-  assert.equal(await page.evaluate(()=>document.body.dataset.world), 'bench')
+  await on('settings', 'master')
+  // The land beside the sea: the yard of Home is its sea until the grid of the next race is whole.
+  assert.equal(await page.evaluate(()=>document.body.dataset.world), 'sharp')
+  assert.equal(await page.evaluate(()=>document.body.dataset.shore), 'open')
   await key('Escape')
   await on('home', 'settings')
+  assert.equal(await page.evaluate(()=>document.body.dataset.shore), undefined)
   assert.equal(await page.evaluate(()=>document.body.dataset.world), 'sharp')
   assert.equal(await page.evaluate(()=>document.querySelector('#world')===window.__world), true)
   assert.equal(await page.locator('.ui-ghost [data-act]').count(), 0)
@@ -226,7 +230,8 @@ await checkRenderer('menu-flow', async({page, action, screen, key, shot})=>{
   const keys = ['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Enter','Escape']
   const pressed = []
   for(let i=0; i<40; i++) {
-    const at = await page.evaluate(()=>({screen:document.body.dataset.screen, id:document.activeElement?.dataset.home ?? document.activeElement?.dataset.act}))
+    const at = await page.evaluate(()=>({screen:document.body.dataset.screen, 
+      id:document.activeElement?.dataset.home ?? document.activeElement?.closest('#shore [data-row]')?.dataset.row ?? document.activeElement?.dataset.act}))
     assert.ok(allowed.has(at.screen), 'mashing left for '+at.screen+' after '+pressed.join(' '))
     let k = keys[Math.floor(random()*keys.length)]
     if(k==='Enter' && !confirmable.has(at.id)) k = 'ArrowDown'
@@ -237,13 +242,13 @@ await checkRenderer('menu-flow', async({page, action, screen, key, shot})=>{
   }
   await frames(3)
   const mash = await page.evaluate(()=>({
-    inside: !!document.activeElement && document.activeElement!==document.body && !!document.activeElement.closest('#ui'),
+    inside: !!document.activeElement && document.activeElement!==document.body && !!document.activeElement.closest('#ui, #shore'),
     ghosts: document.querySelectorAll('.ui-ghost').length,
     stray: [...document.querySelectorAll('[data-act]')].filter(el=>!el.closest('#ui')).length,
     screen: document.body.dataset.screen,
   }))
   console.log('mashing', pressed.join(' '), JSON.stringify(mash))
-  assert.ok(mash.inside, 'focus left #ui after mashing')
+  assert.ok(mash.inside, 'focus left the menus after mashing')
   assert.ok(mash.ghosts<=1)
   assert.equal(mash.stray, 0)
   while(await page.evaluate(()=>document.body.dataset.screen)!=='home') { await key('Escape'); await settle(200) }

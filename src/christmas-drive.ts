@@ -6,6 +6,7 @@ import { descentDrives } from './descent-drives'
 import { tr } from './i18n'
 import { road624 } from './road-624'
 import { linePlaces } from './farm-line'
+import { closing } from './closing'
 import type { RoamDrive } from './roam-drive'
 import type { StoryLine, StorySpeaker } from './story-book'
 import type { Drive } from './types'
@@ -40,7 +41,8 @@ const calls=[
   say('betty','Við bíðum eftir ykkur á Sæbóli með stjörnuna.',
     'We’re waiting for you at Sæból with the star.',3),
 ]
-const finale=[
+/** Bettý while the star comes on and over the leap, Guðni at the photograph. */
+export const finale=[
   say('betty','Þarna kviknaði á stjörnunni! Sjáið hvað hún skín langt.',
     'The star is shining! Look how far the light goes.'),
   say('gudni','Takk, Aron Máni og Jói. Gleðileg jól!',
@@ -174,6 +176,15 @@ export function readChristmas(store=browserStore()):ChristmasSave {
   return data
 }
 
+function keep(data:ChristmasSave,store?:Store) {
+  if(!store)return
+  const text=JSON.stringify({...data,format:3})
+  try {
+    write(store,christmasKey,text)
+    pending.delete(store)
+  } catch {pending.set(store,text)}
+}
+
 export class ChristmasDrive {
   phase:'intro'|'drive'|'game'|'finale'|'done'='intro'
   leg=0
@@ -198,8 +209,10 @@ export class ChristmasDrive {
   private second=0
 
   constructor(resume=true,private readonly chime?:(hz:number)=>void,private readonly store=browserStore()) {
-    const saved=resume && readChristmas(store).active
-    if(saved)Object.assign(this,saved)
+    const kept=readChristmas(store)
+    if(resume)Object.assign(this,kept.active)
+    // Begun anew is begun anew, also for whoever leaves in the introduction.
+    else if(kept.active)keep({...kept,active:null},store)
     this.glow=this.earned/8
     this.posts=lightTrail(this.route,this.stop)
   }
@@ -211,8 +224,8 @@ export class ChristmasDrive {
   get stop() {return christmasStops[this.leg]}
   get lit() {return this.phase==='finale' || this.phase==='done'?4:this.leg}
   get score() {return this.lit*100}
-  get lineCount() {return this.phase==='intro'?intro.length:this.lit===4?finale.length:1}
-  get line() {return this.phase==='intro'?intro[this.lineIndex]:this.lit===4?finale[this.lineIndex]:calls[Math.max(0,this.leg-1)]}
+  get lineCount() {return this.phase==='intro'?intro.length:1}
+  get line() {return this.phase==='intro'?intro[this.lineIndex]:this.lit===4?finale[0]:calls[Math.max(0,this.leg-1)]}
   /** Somebody at the next farm is speaking. */
   get calling() {return this.phase==='drive' && !this.arrival && this.talk>0}
 
@@ -226,18 +239,14 @@ export class ChristmasDrive {
       data.active=null
     } else if(phase==='game' || phase==='drive')data.active={leg,target,phase,earned}
     else return
-    const text=JSON.stringify({...data,format:3})
-    try {
-      write(this.store,christmasKey,text)
-      pending.delete(this.store)
-    } catch {pending.set(this.store,text)}
+    keep(data,this.store)
   }
 
   advance() {
     if(this.phase!=='intro' && this.phase!=='finale')return
+    if(this.phase==='finale') {this.phase='done';return}
     this.time=0
     if(this.lineIndex+1<this.lineCount) {this.lineIndex++;return}
-    if(this.phase==='finale') {this.phase='done';return}
     this.setOff()
   }
   private setOff() {
@@ -332,7 +341,7 @@ export class ChristmasDrive {
     this.idle=asleep?this.idle+dt:0
     if(this.phase==='intro' || this.phase==='finale') {
       if(this.phase==='intro' && this.time>=opened && input.throttle>held)this.setOff()
-      else if(input.item || this.time>=lineTime)this.advance()
+      else if(input.item || this.time>=(this.phase==='finale'?closing:lineTime))this.advance()
       return
     }
     if(this.phase==='game') {

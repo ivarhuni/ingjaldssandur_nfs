@@ -701,10 +701,10 @@ test('back at the table he is asked again while a plate is bare, and not when al
   }
 }))
 
-test('the end: one bite out of her lumma, nine seconds, no number',()=>{
+test('the end: one bite out of her lumma, six seconds, no number',()=>{
   const {game,ends,calls}=bake()
   game.skipTo('feast')
-  within(play(game,30,{},()=>game.phase==='outro'),8,10,'the table')
+  within(play(game,30,{},()=>game.phase==='outro'),5,6,'the table')
   assert.equal(calls.filter(c=>c==='chomp').length,1)
   assert.equal(calls.some(c=>c.startsWith('cue')),false)
   assert.deepEqual(game.fry.batch.list.map(c=>c.bitten),[false,false,false,true,false,false])

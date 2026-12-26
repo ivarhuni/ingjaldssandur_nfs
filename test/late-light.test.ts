@@ -164,7 +164,7 @@ test('what is laid over the world is linked for the picture it goes into, and on
   const linked: [string, unknown[], boolean][] = [], screen = new T.WebGLRenderTarget(4, 4)
   let target: T.WebGLRenderTarget | null = screen
   const r = {
-    getRenderTarget: () => target, setRenderTarget(t: T.WebGLRenderTarget | null) { target = t },
+    getRenderTarget: () => target, setRenderTarget(t: T.WebGLRenderTarget | null) { target = t }, getActiveCubeFace: () => 0, getActiveMipmapLevel: () => 0,
     compile(root: T.Object3D, _: T.Camera, scene?: T.Scene) {
       const nodes: unknown[] = []
       root.traverse(o => { if (o instanceof T.Mesh) nodes.push(o) })

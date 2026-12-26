@@ -87,6 +87,8 @@ export class Worker {
     this.swaps = false
     if (this.tool) this.holder.add(this.tool.root)
   }
+  /** Puts it into his hands, or takes it out of them, at once and without a flourish. */
+  give(tool: Tool | undefined) { this.next = tool; this.take(); this.flourish = 0 }
   /** He is changing tools: nothing comes out of either. */
   get swapping() { return this.flourish > .04 }
   /** Push from what he holds: a burst of water, a blow of the hammer. */

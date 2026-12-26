@@ -1,3 +1,4 @@
+import { aheadSteps } from './ahead'
 import type { Steps } from './steps'
 
 // The big steel of a course is built whole by whoever puts it up. While a menu
@@ -5,7 +6,8 @@ import type { Steps } from './steps'
 // the builder takes it. Whatever is asked for and does not lie here is built then.
 const shelf = new WeakMap<object, Map<string, unknown>>()
 
-export function* ahead<T>(owner: object, name: string, steps: Steps<T>): Steps<void> {
+export const ahead = (owner: object, name: string, steps: Steps<unknown>) => aheadSteps('set pieces', lay(owner, name, steps), name)
+function* lay(owner: object, name: string, steps: Steps<unknown>): Steps<void> {
   const made = yield* steps
   const things = shelf.get(owner) ?? new Map<string, unknown>()
   shelf.set(owner, things.set(name, made))

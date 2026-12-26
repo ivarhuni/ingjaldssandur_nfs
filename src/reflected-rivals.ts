@@ -1,20 +1,21 @@
-import type { Object3D, Vector3 } from 'three'
+import type { Object3D } from 'three'
 
 type Rival = { car: { root: Object3D }, close: Object3D, distant: Object3D }
 
 // A 256-pixel cube face sees a car six metres away as about forty pixels
-// across. Use its one-piece model there. Leave players, cars alongside and
-// the choice of detail for each main lens alone.
+// across, and paint bends and tints what is nearer. Every rival wears its
+// one-piece model there. Leave players and the choice of detail for each main
+// lens alone.
 export class ReflectedRivals {
   private readonly changed: Rival[] = []
 
-  draw(entries: readonly Rival[], at: Vector3, paint: () => void) {
+  draw(entries: readonly Rival[], paint: () => void) {
     const { changed } = this
     const start = changed.length
     try {
       for (const entry of entries) {
         const { car, close, distant } = entry
-        if (!car.root.visible || !close.visible || distant.visible || car.root.position.distanceToSquared(at) < 36) continue
+        if (!car.root.visible || !close.visible || distant.visible) continue
         changed.push(entry)
         close.visible = false
         distant.visible = true

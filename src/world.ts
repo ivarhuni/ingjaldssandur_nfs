@@ -1,7 +1,10 @@
+import { aheadNow, aheadSteps } from './ahead'
 import * as THREE from 'three'
 import { festivalLight } from './race-festival-light'
 import { isDescent } from './descent'
 import { trimCourseDraw } from './course-culling'
+import { activeGraphics } from './graphics'
+import { standInRows, standInSteps, standInWater } from './paint-ground'
 import { passRocks } from './descent-scenery'
 import { snowBanks } from './pass-drifts'
 import { bankGrassSteps } from './bank-grass'
@@ -19,6 +22,7 @@ import { rillSteps } from './ground/rills'
 import { shadeBelow } from './meadow-ground'
 import { waterMaterial, waterPrints } from './water-material'
 import { wornRocks } from './water/boulders'
+import { plainSheet } from './water/plain'
 import { watersOf, watersPrints, watersReady } from './water/waters'
 import { farCoast, seesFjord } from './far-coast'
 import { makeSea } from './sea-water'
@@ -88,7 +92,7 @@ export function resetWorld(group: THREE.Group) {
 }
 
 /** open: the sea is drawn by sea-water.ts, and only the rivers are left to do here. */
-function waterways(land: ReturnType<typeof terrainFor>, material: THREE.ShaderMaterial, open = false) {
+export function waterways(land: ReturnType<typeof terrainFor>, material: THREE.ShaderMaterial, open = false) {
   const positions: number[] = [], uv: number[] = [], indices: number[] = []
   // Positive offshore distance follows the curved strand. Only the surf zone
   // needs enough rows for the swell to run up the sand and recede again.
@@ -109,89 +113,13 @@ function waterways(land: ReturnType<typeof terrainFor>, material: THREE.ShaderMa
     }
     x += Math.abs(x) > 1420 ? 80 : nearby ? 6 : 40
   }
-  const descent = !!land.runway.continuation
-  material.defines.DESCENT = descent
+  material.defines.DESCENT = !!land.runway.continuation
   const rapids: number[] = new Array(positions.length / 3 * 4).fill(0)
-  for (const { points, width, brook } of land.streams) {
-    // Two long triangles across the full channel shear the flow map at
-    // bends, particularly under the bridge. Keep a vertex on the survey
-    // line and interpolate the two banks separately.
-    const last = points.length - 1
-    const tangents = points.map((_,i) => {
-      const a = points[Math.max(0,i-1)], b = points[Math.min(last,i+1)]
-      const u = points[Math.max(0,i-2)], v = points[Math.min(last,i+2)]
-      const dx = b.x - a.x + .32 * (v.x - u.x), dz = b.z - a.z + .32 * (v.z - u.z)
-      const span = Math.hypot(dx,dz) || 1
-      return { x: dx / span, z: dz / span }
-    })
-    let travel = 0, previous = 0
-    for (let i = 0; i < points.length; i++) {
-      const p = points[i], a = points[Math.max(0,i-1)]
-      const u = points[Math.max(0,i-2)], v = points[Math.min(last,i+2)]
-      const nx = -tangents[i].z, nz = tangents[i].x
-      const grade = (v.y - u.y) / Math.max(.1, Math.hypot(v.x - u.x,v.z - u.z))
-      const level = p.y + .04
-      // Find the pinch between steep banks without encoding a particular
-      // bridge in the material. A road fill occluding the centre is dry.
-      const across = (d: number) => land.height(p.x + nx * d,p.z + nz * d)
-      const high = Math.min(across(-width * .72),across(width * .72)) - level
-      const narrow = THREE.MathUtils.smoothstep(high,-.25,1.9)
-      const shelter = THREE.MathUtils.smoothstep(high,1.05,3.6)
-      const bend = Math.abs((p.x-u.x) * (v.z-p.z) - (p.z-u.z) * (v.x-p.x))
-                 / Math.max(.1, Math.hypot(p.x-u.x,p.z-u.z) * Math.hypot(v.x-p.x,v.z-p.z))
-      const energy = Math.min(1,THREE.MathUtils.smoothstep(grade,.007,.085) + narrow + bend * 1.22)
-      // Integrate travel time once. Foam accelerates through the narrows
-      // without sliding apart as the simulation clock grows.
-      travel += Math.hypot(p.x-a.x,p.z-a.z) * (1 - .21 * (energy + previous))
-      previous = energy
-      const source = THREE.MathUtils.smoothstep(last-i,0,5)
-      // The upper branch over Ástún crosses exposed rock. Taper its wet
-      // width into the incision, leaving the confluence and fill untouched.
-      const gully = brook ? THREE.MathUtils.smoothstep(p.y,18,55) : 0
-      const reach = (width * 1.23 + .55) * (1 - .33 * narrow) * (.24 + .76 * source) * (1 - .53 * gully)
-      // Stop the inner bank just short of crossing a neighbouring section.
-      // A folded triangle otherwise reverses the current at tight turns.
-      let left = -reach, right = reach
-      for (let j = i - 1; j <= i + 1; j += 2) {
-        if (j < 0 || j > last) continue
-        const q = points[j], t = tangents[j]
-        const cross = nx * t.x + nz * t.z
-        if (Math.abs(cross) < .001) continue
-        const limit = .9 * ((q.x-p.x) * t.x + (q.z-p.z) * t.z) / cross
-        if (limit < 0) left = Math.max(left,limit)
-        else right = Math.min(right,limit)
-      }
-      const index = positions.length / 3
-      for (const offset of [left,0,right]) {
-        const x = p.x + nx * offset, z = p.z + nz * offset
-        // Bury the upstream cap and any exposed outer edge. Tuck the
-        // downstream end below even the trough of a passing wave.
-        let y = level
-        if (!i || i === last || offset) y = Math.min(y,land.height(x,z) - .12)
-        if (p.y === 0) y = level - .44 * THREE.MathUtils.smoothstep(land.shoreline(x) - z,-3,10)
-        positions.push(x,y,z)
-        uv.push(offset / reach,travel)
-        // The ribbon extends into the bank. Find the visible waterline on
-        // each side once, so the foam can follow the actual narrows without
-        // a depth texture or a second render pass. Zero marks the centre.
-        let edge = 0
-        if (descent && offset && p.y > 0) {
-          let lo = 0, hi = 1
-          for (let j = 0; j < 6; j++) {
-            const t = (lo + hi) * .5
-            if (across(t * offset) < level + (y - level) * t) lo = t
-            else hi = t
-          }
-          edge = 1 / Math.max(.32,(lo + hi) * .5)
-        }
-        rapids.push(energy,shelter,edge,gully)
-      }
-      if (i) {
-        const a = index - 3
-        indices.push(a,a+1,index, index,a+1,index+1, a+1,a+2,index+1, index+1,a+2,index+2)
-      }
-    }
-  }
+  const rivers = plainSheet(land), base = positions.length / 3
+  for (const v of rivers.positions) positions.push(v)
+  for (const v of rivers.uv) uv.push(v)
+  for (const v of rivers.rapids) rapids.push(v)
+  for (const v of rivers.indices) indices.push(base + v)
   const mesh = new THREE.BufferGeometry()
   mesh.setAttribute('position', new THREE.Float32BufferAttribute(positions,3))
   mesh.setAttribute('uv', new THREE.Float32BufferAttribute(uv,2))
@@ -291,7 +219,7 @@ export function* worldSteps(track: Track, light: SkyLight, sky?: THREE.CubeTextu
   normal.needsUpdate = true
   const sun = skyDirection(track,light)
   const origin = new THREE.Vector2((track.lon + 23.69) * 45400, (66.04 - track.lat) * 111500)
-  yield* terrainPrints(land.runway)
+  yield* aheadSteps('prints', terrainPrints(land.runway), 'prints of the land')
   const texture = surfaceTexture()
   const { time } = land
   time.value = 0
@@ -301,7 +229,7 @@ export function* worldSteps(track: Track, light: SkyLight, sky?: THREE.CubeTextu
   // the same depth. Keep the solid already there when they tie.
   surface.depthFunc = THREE.LessDepth
   // On High the ground is made of real materials instead of paint.
-  if (landReady()) yield* noiseSteps()
+  if (landReady()) yield* aheadSteps('prints', noiseSteps(), 'noise of the land')
   const shown = landReady() ? shadeBelow(landMaterial(sun, origin, time, land.runway, light)) : surface
   shown.depthFunc = THREE.LessDepth
   yield
@@ -320,14 +248,23 @@ export function* worldSteps(track: Track, light: SkyLight, sky?: THREE.CubeTextu
     ground.renderOrder = groundOrder
     root.add(ground)
   }
+  // What the paint of a car mirrors of it.
+  if (activeGraphics().shader === 'high') yield* aheadSteps('stand-ins', standInSteps(root, land, root.children[0] as THREE.Mesh), 'ground for the paint')
   // The bay of the long road has a sea one drives in (src/sea-*.ts).
   const bay = isDescent(track)
-  if (watersReady(sky)) {
-    yield* watersPrints()
+  // The land knows which rivers it is seen with: the wheels and the rescue ask it, too.
+  const rich = land.rich && watersReady(sky)
+  if (rich) {
+    yield* aheadSteps('prints', watersPrints(), 'prints of the waters')
     yield
-    root.add(yield* watersOf(land, light, winter, time, origin, sky, bay))
+    const waters = yield* watersOf(land, light, winter, time, origin, sky, bay), river = waters.getObjectByName('Áin | running water')
+    root.add(waters)
+    if (river instanceof THREE.Mesh) aheadNow('stand-ins', () => standInWater(root, river), 'river for the paint')
+    const sea = waters.getObjectByName('Önundarfjörður | open water'), lanes = sea?.userData.lanes
+    // Off the strand it is short enough as it is.
+    if (sea instanceof THREE.Mesh && lanes > 40) aheadNow('stand-ins', () => standInRows(root, sea, lanes, [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 48, lanes - 3, lanes - 2, lanes - 1], 4), 'sea for the paint')
   } else {
-    yield* waterPrints(track, sky)
+    yield* aheadSteps('prints', waterPrints(track, sky), 'prints of the water')
     yield
     yield
     root.add(waterways(land, waterMaterial(texture,sun,time,light,land,sky), bay))
@@ -343,7 +280,7 @@ export function* worldSteps(track: Track, light: SkyLight, sky?: THREE.CubeTextu
   root.add(...yield* vergeSteps(land,time,light,texture,sown),
       ...sown ? [] : yield* bankGrassSteps(land,time,light), ...foreshore(land,light), ...snowBanks(land,texture,winter))
   yield
-  if (watersReady(sky)) {
+  if (rich) {
     const rocks: THREE.InstancedMesh[] = []
     root.traverse(o => { if (o.name === 'Shingle and talus') rocks.push(o as THREE.InstancedMesh) })
     wornRocks(rocks, winter)
@@ -351,7 +288,7 @@ export function* worldSteps(track: Track, light: SkyLight, sky?: THREE.CubeTextu
   if (seesFjord(track)) root.add(farCoast(track,light,texture,sun))
   if (isDescent(track)) root.add(...passRocks(land,texture,winter))
   if (track.id === 'brekka' || isDescent(track)) {
-    yield* yardSteps(track)
+    yield* aheadSteps('prints', yardSteps(track), 'the lawn')
     root.add(brekkaYard(track,light,texture,surface.uniforms.stems.value,surface.uniforms.flakes.value))
   }
   yield

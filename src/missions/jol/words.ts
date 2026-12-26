@@ -8,6 +8,6 @@ export const words: Readonly<Record<string, Speaker>> = {
   'jol-2b': { who: 'una', is: 'Ég kveikti á ljósinu í glugganum.', en: 'I lit the light in the window.', radio: true, secs: 2.8 },
   'jol-3a': { who: 'betty', is: 'Lítið upp, strákar.', en: 'Look up, boys.', radio: true, secs: 1.6 },
   'jol-3b': { who: 'betty', is: 'Himinninn er líka kominn í jólafötin.', en: 'The sky has put on its Christmas clothes too.', radio: true, secs: 3 },
-  'jol-4a': { who: 'arelia', is: 'Gleðileg jól, Aron Máni minn.', en: 'Merry Christmas, my Aron Máni.', secs: 3 },
-  'jol-4b': { who: 'arelia', is: 'Komið inn með tréð.', en: 'Come in with the tree.', secs: 2.2 },
+  'jol-4a': { who: 'arelia', is: 'Gleðileg jól, Aron Máni minn.', en: 'Merry Christmas, my Aron Máni.', secs: 2.2 },
+  'jol-4b': { who: 'arelia', is: 'Komið inn með tréð.', en: 'Come in with the tree.', secs: 2 },
 }

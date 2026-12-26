@@ -12,6 +12,7 @@ import { panelGrids } from './body-mesh'
 import { plainCopies, type Sheet } from './coachwork'
 import { plainWheel } from './forged-wheel'
 import { caliper, rimCell, rivalWheelUniforms, rollingRivals, samplePanels } from './rival-panels'
+import { shortOf } from './paint-short'
 import { reflective } from './valley-reflections'
 import { FieldLights } from './field-lights'
 import { plateNames, plateOptions, platedSteps, withPlate, type PlateStyle } from './plates'
@@ -50,7 +51,7 @@ function tractorCell(p:T.Vector3,scale:number,driverRed:number|undefined,metal:b
 // Bake a distant rival from the actual assembled vehicle in its rest pose.
 // Collapse adjacent vertices within each finish separately. In particular,
 // preserve thin Massey roof pillars and keep decals separate from sheet metal.
-function* silhouette(root:T.Group,detailed:boolean,field:boolean):Steps<T.BufferGeometry> {
+function* silhouette(root:T.Group,detailed:boolean,field:boolean,high:boolean):Steps<{distant:T.BufferGeometry, near?:T.BufferGeometry}> {
   const positions:number[]=[], colors:number[]=[], uv:number[]=[], lamp:number[]=[], indices:number[]=[]
   const vertex=new T.Vector3(), normal=new T.Vector3(), transform=new T.Matrix3()
   const normals:number[]=[]
@@ -66,7 +67,14 @@ function* silhouette(root:T.Group,detailed:boolean,field:boolean):Steps<T.Buffer
     }
     if(node instanceof T.Mesh && !node.userData.forged) shown.push(node)
   })
-  for(const node of shown) {
+  // Cells of nine centimetres leave shards of a rim. Below High the wheels are
+  // made twice: those for far away, and round ones for a car the lens stands beside.
+  const turning=({parent}:T.Object3D)=>/ (wheel|slick)$/.test(parent?.name ?? '') && !/^(Front|Rear) /.test(parent!.name)
+  const again=high ? [] : shown.filter(node=>turning(node) && !plainCopies.has(node.geometry))
+  const starts:number[]=[]
+  for(const [n,node] of [...shown,...again].entries()) {
+    const round=n>=shown.length
+    starts.push(indices.length)
     const m=node.material
     if(!(m instanceof T.MeshStandardMaterial || m instanceof T.MeshBasicMaterial)) continue
     // The distant draw is opaque. A transparent cab pane here would
@@ -206,6 +214,7 @@ function* silhouette(root:T.Group,detailed:boolean,field:boolean):Steps<T.Buffer
       const i=order ? order.getX(j) : j
       vertex.fromBufferAttribute(position,i).applyMatrix4(node.matrixWorld)
       let key=wheel ? rimCell(position,i,rim && coords.getX(i)>.5)
+        : round ? rimCell(position,i,node.name==='Wheel and hub' && coords?.getX(i)>.5)
         : field ? tractorCell(vertex,scale,driver ? color.getX(i) : undefined,metal,fascia)
         : Math.round(vertex.x*scale)+256*Math.round(vertex.y*scale)+65536*Math.round(vertex.z*scale)
       if(field && glass) {
@@ -266,7 +275,14 @@ function* silhouette(root:T.Group,detailed:boolean,field:boolean):Steps<T.Buffer
     mesh.setAttribute('normal',new T.Float32BufferAttribute(normals,3))
     mesh.normalizeNormals()
   } else fastNormals(mesh)
-  return mesh
+  if(!again.length) return {distant:mesh}
+  // One set of corners, two lists of faces.
+  const far=starts[shown.length], twice=new Set(again), near=new T.BufferGeometry()
+  for(const [name,attribute] of Object.entries(mesh.attributes)) near.setAttribute(name,attribute)
+  near.setIndex([...shown.flatMap((node,n)=>twice.has(node) ? [] : indices.slice(starts[n],starts[n+1])),...indices.slice(far)])
+  mesh.setIndex(indices.slice(0,far))
+  mesh.addEventListener('dispose',()=>near.dispose())
+  return {distant:mesh,near}
 }
 
 function finish(car:VehicleModel,detailed:boolean,tractorWheels:boolean) {
@@ -454,7 +470,7 @@ export function* rivalSteps(model:Car,label:string,style:PlateStyle,twin?:Shape)
   const car=yield* platedSteps(model.id,label,vehicleSteps(model,{...makeTune(model),accent:markOf(model).second}),style)
   const {root}=car
   yield
-  const shape:Shape=twin ?? {distant:yield* silhouette(root,detailed,field),parts:[]}
+  const shape:Shape=twin ?? {...yield* silhouette(root,detailed,field,high),parts:[]}
   yield
   // The two copies use the same stock build. Never share the deforming
   // driver or wiper buffers, lamp uniforms, paint atlas or suspension.
@@ -476,8 +492,11 @@ export function* rivalSteps(model:Car,label:string,style:PlateStyle,twin?:Shape)
       shape.parts.push({geometry:node.geometry,map})
     }
   })
+  // What paint mirrors of it is a shorter one still.
+  if(high && !twin) shortOf(shape.distant)
   const distant=new T.Mesh(shape.distant,finish(car,detailed,field))
   distant.name='Distant rival'
+  distant.userData.beside=shape.near
   // Pose parts sampled by the distant material while the close group sleeps.
   const poses=[car.lamps.frame,...field ? [root.getObjectByName('Steering knuckle')] : []]
   distant.updateMatrixWorld=force=>{
@@ -570,7 +589,7 @@ export class GridDetail {
   get nearby() { return this.fleet.nearby }
 
   private readonly reflected = new ReflectedRivals()
-  reflect(at:T.Vector3,draw:()=>void) { this.reflected.draw(this.entries,at,draw) }
+  reflect(draw:()=>void) { this.reflected.draw(this.entries,draw) }
 
   follow(vehicles:readonly VehicleModel[], eye?:T.Vector3, prime=false, seat:0|1=0) {
     const player=vehicles[seat]
@@ -595,6 +614,7 @@ export class GridDetail {
     this.faded.push({entry,close:entry.close.visible})
     entry.close.visible=false
     entry.distant.visible=true
+    entry.distant.geometry=entry.rival.shape.near ?? entry.rival.shape.distant
     ;(entry.distant.material as T.Material).userData.kept.value=kept
     return true
   }
@@ -603,6 +623,7 @@ export class GridDetail {
     for(const {entry,close} of this.faded.splice(0)) {
       entry.close.visible=close
       entry.distant.visible=!close
+      entry.distant.geometry=entry.rival.shape.distant
       ;(entry.distant.material as T.Material).userData.kept.value=1
     }
   }

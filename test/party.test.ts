@@ -1,6 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
+import { lensFov } from '../src/arena-seats'
+import { drivingSurface } from '../src/field-session'
+import { feast, men as windMen, stop as hall } from '../src/missions/vindkarlinn/play'
 import { FarmKit } from '../src/farm-kit'
 import { parcels } from '../src/farm-parcels'
 import type { FieldContext } from '../src/field'
@@ -12,7 +15,7 @@ import { Clearing } from '../src/party/clearing'
 import { flavours, special, type Flavour, type Win } from '../src/party/flavours'
 import { heaps, type OwnHeap } from '../src/party/heap'
 import { above, under, ways } from '../src/party/lens'
-import { Party } from '../src/party/party'
+import { muddy, Party } from '../src/party/party'
 import { edge, empty, Photo } from '../src/party/photo'
 import { Play, tick, times, type PartyEvent, type Who } from '../src/party/play'
 import { apart, resting, Tumbler } from '../src/party/poses'
@@ -103,7 +106,7 @@ test('a picture on which nothing was drawn is no photograph, the darkest night w
 const machine=()=>{const g=new T.Group();g.add(new T.Mesh(new T.BoxGeometry(2,2,4)));return g}
 /** One valley for all of them: to lay it takes twenty seconds. */
 const nowhere={id:'none',lat:0,lon:0,width:6,length:900,at:(d:number)=>({position:{x:4000,y:0,z:d},right:{x:1,y:0,z:0},forward:new T.Vector3(0,0,1)})}
-function party(flavour:Flavour,aspect=1.6,pair=false,where={x:0,z:0,yaw:0},ground:(x:number,z:number)=>number=()=>2,twin?:T.Object3D,more:Partial<Win>={},sky:{light:string,winter:boolean}={light:'day',winter:false},house:Partial<KitHouse>={}) {
+function party(flavour:Flavour,aspect=1.6,pair=false,where={x:0,z:0,yaw:0},ground:(x:number,z:number)=>number=()=>2,twin?:T.Object3D,more:Partial<Win>={},sky:{light:string,winter:boolean,lens?:()=>T.PerspectiveCamera}={light:'day',winter:false},house:Partial<KitHouse>={}) {
   const root=new T.Group(), ctx={root,ground,...sky,track:where.x?road624:nowhere} as unknown as FieldContext
   if(twin)root.add(twin)
   const theatre={shelf:new T.Group(),camera:new T.PerspectiveCamera(50,aspect)} as unknown as LensTheatre
@@ -160,7 +163,7 @@ const canvas=(wide:number,high:number)=>({domElement:{width:wide,height:high},ge
 type Inside={wantsPhoto:boolean,photo:{crop:T.Vector4},faces:T.Vector3[],stage:T.Object3D,guestIs:string,guestAt:{at:T.Vector3},mud:{value:number},risen:boolean[],signs:{show(key?:string):void,showing:boolean}[]}
 /** Where both faces are on the paper, 0 to 1 both ways. */
 function faces(show:Party,{eye,aim,fov}:{eye:T.Vector3,aim:T.Vector3,fov:number},aspect:number) {
-  const {photo:{crop},faces,stage}=show as unknown as Inside, lens=new T.PerspectiveCamera(fov,aspect)
+  const {photo:{crop},faces,stage}=show as unknown as Inside, lens=new T.PerspectiveCamera(lensFov(fov,aspect),aspect)
   lens.position.copy(eye);lens.lookAt(aim);lens.updateMatrixWorld()
   return faces.map(f=>{const p=stage.localToWorld(f.clone()).project(lens);return {x:(p.x/2+.5-crop.x)/crop.z,y:(p.y/2+.5-crop.y)/crop.w,front:p.z<1}})
 }
@@ -185,6 +188,66 @@ test('whoever skips gets a picture with both of them on it, and nobody is left h
       assert.ok(inside.guestAt.at.y<1.2)
     }
     assert.ok(taken||after>60*16,'a photograph is asked for after '+after)
+    show.dispose()
+  }
+})
+test('on an upright or a square screen too whoever skips has both faces on the photograph',()=>{
+  for(const flavour of [flavours.race,flavours.farm,{...flavours.farm,...special.vindkarlinn}])for(const aspect of [390/844,1,1.25]) {
+    const {show,view}=party(flavour,aspect), inside=show as unknown as Inside
+    for(let i=0;i<150;i++) {show.frame(1/60,{});view()}
+    show.skip()
+    let taken=false
+    for(let i=0;i<10&&!taken;i++) {
+      show.frame(1/60,{})
+      const now=view()
+      taken=inside.wantsPhoto
+      show.shot(canvas(1200*aspect,1200))
+      if(taken)for(const {x,y,front} of faces(show,now,aspect))assert.ok(front&&x>.12&&x<.88&&y>.3&&y<.85,flavour.heap+' '+aspect.toFixed(2)+': a face at '+x.toFixed(2)+' '+y.toFixed(2))
+    }
+    assert.ok(taken)
+    show.dispose()
+  }
+})
+test('whoever makes the window narrower and then skips has both faces on the photograph as well',()=>{
+  for(const flavour of [flavours.race,flavours.farm])for(const aspect of [390/844,4/3]) {
+    // The camera of the stage hears of the new size at once, the theatre when it draws the next time.
+    const stage=new T.PerspectiveCamera(50,16/9), {show,view}=party(flavour,16/9,false,undefined,undefined,undefined,{},{light:'day',winter:false,lens:()=>stage}), inside=show as unknown as Inside
+    for(let i=0;i<150;i++) {show.frame(1/60,{});view()}
+    stage.aspect=aspect
+    show.skip()
+    let taken=false
+    for(let i=0;i<10&&!taken;i++) {
+      show.frame(1/60,{})
+      const now=view()
+      taken=inside.wantsPhoto
+      show.shot(canvas(1200*aspect,1200))
+      if(taken)for(const {x,y,front} of faces(show,now,aspect))assert.ok(front&&x>.12&&x<.88&&y>.3&&y<.85,flavour.heap+' '+aspect.toFixed(2)+': a face at '+x.toFixed(2)+' '+y.toFixed(2))
+    }
+    assert.ok(taken)
+    show.dispose()
+  }
+})
+test('a mission with a crowd of its own gets no second applause',()=>{
+  for(const crowd of [undefined,true] as const) {
+    let cheers=0
+    const {show}=party(flavours.race,1.6,false,undefined,undefined,undefined,{crowd},undefined,{sound:{cheer:()=>{cheers++}}} as unknown as Partial<KitHouse>)
+    assert.equal(cheers,crowd?0:1)
+    show.dispose()
+  }
+})
+test('of the three wind men that wave in the meadow none stands under the photograph',()=>{
+  const ground=drivingSurface(road624)
+  for(const aspect of [1.6,16/9]) {
+    const car=new T.Group()
+    car.position.set(hall.x,ground(hall.x,hall.z),hall.z);car.rotation.y=-hall.yaw
+    const {show,view}=party({...flavours.farm,...special.vindkarlinn},aspect,false,feast,ground,undefined,{machine:car})
+    for(let i=0;i<30*9;i++) {if(i===80)show.skip();show.frame(1/30,{});view()}
+    const {eye,aim,fov}=view(), lens=new T.PerspectiveCamera(fov,aspect)
+    lens.position.copy(eye);lens.lookAt(aim);lens.updateMatrixWorld()
+    for(const m of windMen)for(const side of [-.12,0,.12]) {
+      const right=new T.Vector3(side*m.size,0,0).applyQuaternion(lens.quaternion), p=new T.Vector3(m.x,ground(m.x,m.z),m.z).add(right).project(lens), paper=edge(p.x,aspect)
+      assert.ok(paper===undefined||p.y>paper,'the one of '+m.size+' m at '+p.x.toFixed(2)+' '+p.y.toFixed(2)+', the paper ends at '+paper?.toFixed(2))
+    }
     show.dispose()
   }
 })
@@ -782,4 +845,34 @@ test('nobody holds a blanket in the surf: where the mission names no place they 
   const {x,z}=(show as unknown as {stand:{x:number,z:number}}).stand
   for(let i=0;i<16;i++)assert.ok(sand(x+9*Math.sin(i*Math.PI/8))>=1.1,'dry all round at '+x.toFixed(1)+' '+z.toFixed(1))
   show.dispose()
+})
+
+test('out of the good heap the faces are cut in the shader, and the mud of every other mission knows nothing of it',()=>{
+  for(const dung of [false,true]) {
+    const paint=new T.MeshLambertMaterial(), head=new T.Group(), g=new T.SphereGeometry(9,24,18)
+    g.setAttribute('surf',new T.BufferAttribute(new Float32Array(g.attributes.position.count),1))
+    const skin=new T.Mesh(g,paint); skin.name='Head · surface'; head.add(skin)
+    for(const s of [-1,1]) {const eye=new T.Group(); eye.name='Eye'; eye.position.set(s*3,2,8); head.add(eye)}
+    muddy({root:head} as unknown as Parameters<typeof muddy>[0],{value:1},dung)
+    const shader={uniforms:{},vertexShader:'vSurf = surf;',fragmentShader:'#include <color_fragment>\n#include <opaque_fragment>'}
+    paint.onBeforeCompile(shader as never,undefined as never)
+    assert.equal(!!g.attributes.faceOpen,dung); assert.equal(/faceOpen|vOpen/.test(shader.vertexShader+shader.fragmentShader),dung)
+    if(!dung)continue
+    const open=g.attributes.faceOpen, at=g.attributes.position
+    let face=0
+    for(let i=0;i<open.count;i++) {if(open.getX(i)>1)face++; if(at.getZ(i)<1.9)assert.ok(open.getX(i)<1,'the back of the head stays in it')}
+    assert.ok(face>10,'a face: '+face)
+  }
+})
+
+test('whoever skips the blanket hears the closing lines at the photograph all the same, once',()=>{
+  for(const wait of [3,0]) {
+    const {show,view,cards}=party(flavours.farm), said:string[]=[]
+    Object.assign(show,{host:{parting:['mow-outro-1','mow-outro-2'],say:(id:string)=>{said.push(id)},silence:99,busy:false}})
+    const go=(secs:number)=>{for(let i=0;i<60*secs;i++){show.frame(1/60,{});view()}}
+    if(wait) {go(wait);assert.ok(show.skippable);show.skip();go(6)}
+    else go(45)
+    assert.equal(cards(),1)
+    assert.deepEqual(said.filter(id=>/outro/.test(id)),['mow-outro-1','mow-outro-2'],wait?'skipped':'played')
+  }
 })

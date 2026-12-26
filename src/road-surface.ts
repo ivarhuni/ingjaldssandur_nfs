@@ -1007,5 +1007,5 @@ export function roadSurface(track: Track, countdown: THREE.Uniform<number>, ligh
   const mesh = new THREE.Mesh(geometry, roadMaterial(track, countdown, light, gridSlots, lights, rain, lampAge, sky))
   trimRibbon(mesh, positions, segments, section.length)
   mesh.name = onGravel(track) ? 'Compacted gravel' : 'Rain-polished bitumen'
-  return Object.assign(mesh, { stationHeights, markGrid })
+  return Object.assign(mesh, { stationHeights, markGrid, columns: section.length })
 }

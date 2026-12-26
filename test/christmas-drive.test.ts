@@ -19,6 +19,13 @@ function memory(value:string|null=null) {
     setItem(key:string,next:string) {assert.equal(key,christmasKey);value=next},
   }
 }
+test('begun anew is begun anew, also for whoever leaves in the introduction, and the best stays',()=>{
+  const s=memory(JSON.stringify({format:3,completed:1,best:400,active:{leg:2,target:0,phase:'drive',earned:0}}))
+  assert.equal(new ChristmasDrive(true,undefined,s).leg,2)
+  new ChristmasDrive(false,undefined,s)
+  assert.deepEqual(readChristmas(s),{completed:1,best:400,active:null})
+  assert.equal(new ChristmasDrive(true,undefined,s).phase,'intro')
+})
 function start(store=memory(),resume=true,kit:Tune['kit']='street') {
   const notes:number[]=[]
   const drive=new ChristmasDrive(resume,hz=>notes.push(hz),store)

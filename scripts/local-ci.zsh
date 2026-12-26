@@ -22,7 +22,7 @@ cd $root || exit 2
 
 typeset -a cpu_steps browser_steps only
 cpu_steps=(check test studio sweep sound-lab)
-browser_steps=(smoke missions presets cups portable languages drivers story films arena duel split warmup loadfocus menu settings racing-audio loudness music)
+browser_steps=(smoke missions presets cups portable languages drivers story films arena duel split warmup loadfocus menu settings shore racing-audio loudness music)
 mode=all out= install=0
 while (( $# )); do
   case $1 in
@@ -112,6 +112,7 @@ run_step() {
     loadfocus) npm run check:load-focus ;;
     menu) node scripts/check-menu-flow.mjs ;;
     settings) node scripts/check-settings-flow.mjs ;;
+    shore) node scripts/check-shore.mjs --pages && node scripts/check-shore.mjs ;;
     racing-audio) node scripts/check-racing-audio.mjs --portable ;;
     loudness) node scripts/check-loudness.mjs ;;
     music) node scripts/check-music.mjs ;;

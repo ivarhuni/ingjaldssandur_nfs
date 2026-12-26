@@ -1,5 +1,6 @@
 import { stand } from './farm-things'
-import { bale } from './farm-props'
+import { bale, milkTable, postBox } from './farm-props'
+import { farmsModelled } from './farm-stand'
 import { keptHut } from './kept-hut'
 import type { Frame } from './farm-kit'
 
@@ -7,6 +8,7 @@ import type { Frame } from './farm-kit'
 // at +z, the yard and the barns at +x. Everything keeps to the walls, the garden and
 // the grass, so a car has the same ground as before.
 const degree = Math.PI / 180
+const spots = { churns: { x: 14.6, z: 15.6, yaw: 4 }, postbox: { x: 12.6, z: 16.6, yaw: 2 } } as const
 
 /** `free` says whether a place is clear of the road and of water. */
 export function brekkaThings(home: Frame, free: (p: Frame, radius: number) => boolean) {
@@ -17,6 +19,14 @@ export function brekkaThings(home: Frame, free: (p: Frame, radius: number) => bo
   }
   // The old silo east of the barns, and on it the hut from the mission once it is built.
   keptHut(home, free)
+  if (!farmsModelled()) {
+    // Low has no models of what lies about. What one sees from the road, and what a story opens on, is built by hand.
+    for (const [build, { x, z, yaw }] of [[milkTable, spots.churns], [postBox, spots.postbox]] as const) {
+      const p = home.ground(x, z, yaw * degree)
+      if (free(p, .4)) build(p)
+    }
+    return false
+  }
   // The hay barn stands at an angle to the house.
   const barn = home.at(26.17, 0, -6.06, 5.8 * degree)
   if (!put(barn, 'tank', -4.32, -6.6, 90, { lean: false })) return false
@@ -29,8 +39,7 @@ export function brekkaThings(home: Frame, free: (p: Frame, radius: number) => bo
   put(home, 'rake', -12.4, -17.5, 40)
   put(home, 'kennel', 4.3, -5.35, 90)
   put(home, 'barrow', 5.7, 6.1, 205)
-  put(home, 'churns', 14.6, 15.6, 4, { lean: false })
-  put(home, 'postbox', 12.6, 16.6, 2, { lean: false })
+  for (const [id, { x, z, yaw }] of Object.entries(spots)) put(home, id, x, z, yaw, { lean: false })
   if (!winter) {
     put(home, 'toy', .9, 8.7, 14)
     put(home, 'bicycle', 6.25, -2.75, 118)

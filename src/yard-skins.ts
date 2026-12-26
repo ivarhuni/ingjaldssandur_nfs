@@ -1,5 +1,7 @@
 import * as T from 'three'
+import { begun, notAhead } from './ahead'
 import { activeGraphics } from './graphics'
+import { advance, type Steps } from './steps'
 
 // The surfaces of everything that was built along the course: steel, plate,
 // timber, sheet, rubber, rope and stone, grown in art/trackside/skins.py and
@@ -95,24 +97,59 @@ export function placeSkins(renderer:T.WebGLRenderer) {
     warmSkins()
     return
   }
-  const pair = [sheets(size,true),sheets(size,false)], at = new T.Vector3()
-  for(const sheet of pair) {
-    sheet.anisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(),activeGraphics().filter)
-    renderer.initTexture(sheet)
-    // The smaller copies are made once, after the last layer.
-    sheet.generateMipmaps = false
+  try { for(placing ??= begun('yard',place(renderer,pictures)); !placing.next().done;); } catch(error) { again(error) }
+}
+/** The same a picture at a time. True when there is nothing left to do for now. */
+export function placeAhead(renderer:T.WebGLRenderer, budgetMs:number) {
+  if(yardUniforms.yardOn.value) return true
+  if(!pictures) {
+    void warmSkins()
+    return true
   }
-  pictures.forEach((picture,i)=>{
-    const sheet = pair[i%2], source = new T.Texture(picture)
-    sheet.generateMipmaps = i>=pictures!.length-2
-    at.z = i >> 1
-    renderer.copyTextureToTexture(source,sheet,null,at)
-    picture.close()
-  })
-  pictures = undefined
-  yardUniforms.yardColour.value = pair[0]
-  yardUniforms.yardRelief.value = pair[1]
-  yardUniforms.yardOn.value = 1
+  try { return !!advance(placing ??= begun('yard',place(renderer,pictures)),budgetMs).done } catch(error) { again(error) }
+  return true
+}
+let placing:Steps<void>|undefined, tries = 2
+/** The pictures are closed by now: they are read anew, once. After that things keep their plain colours. */
+function again(error:unknown) {
+  notAhead('surfaces of the constructions',error)
+  // Also those of a placing that never took its first step.
+  for(const picture of pictures ?? []) picture.close()
+  placing = pictures = undefined
+  if(--tries) opening = undefined
+}
+const done = ()=>{ pictures = undefined }
+function* place(renderer:T.WebGLRenderer, pictures:ImageBitmap[]):Steps<void> {
+  const pair = [sheets(size,true),sheets(size,false)], at = new T.Vector3()
+  let shown = false
+  try {
+    for(const sheet of pair) {
+      sheet.anisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(),activeGraphics().filter)
+      renderer.initTexture(sheet)
+      // The smaller copies are made once, after the last layer.
+      sheet.generateMipmaps = false
+      yield
+    }
+    for(const [i,picture] of pictures.entries()) {
+      const sheet = pair[i%2], source = new T.Texture(picture)
+      sheet.generateMipmaps = i>=pictures.length-2
+      at.z = i >> 1
+      renderer.copyTextureToTexture(source,sheet,null,at)
+      picture.close()
+      yield
+    }
+    done()
+    yardUniforms.yardColour.value = pair[0]
+    yardUniforms.yardRelief.value = pair[1]
+    yardUniforms.yardOn.value = 1
+    shown = true
+  } finally {
+    // Nobody will ever show these. A closed picture may be closed again.
+    if(!shown) {
+      for(const sheet of pair) sheet.dispose()
+      for(const picture of pictures) picture.close()
+    }
+  }
 }
 /** Starts decoding ahead of the first draw. Done when the next draw can put them on. */
 export function warmSkins() {

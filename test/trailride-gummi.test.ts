@@ -34,7 +34,8 @@ test('Gummi waves the six-wheeler off, stands clear of its way and lifts the jac
   assert.equal(play.phase, 'outro')
   const jack = six.root.getObjectByName('Jack')!, on = jack.position.clone()
   assert.ok(crowd.visible)
-  for (let i = 0; i < 4 * 30; i++) { play.update(1 / 30, gas); place(); gummi(1 / 30) }
+  // He is quick about it: he has it before the blanket takes the two of them.
+  for (let i = 0; i < 1.75 * 30; i++) { play.update(1 / 30, gas); place(); gummi(1 / 30) }
   assert.equal(play.phase, 'outro')
   assert.ok(jack.position.y > on.y + .15 && jack.position.z > on.z + .4, 'the jack is off the rack')
   const a = man.getWorldPosition(new Vector3()), b = jack.getWorldPosition(new Vector3())

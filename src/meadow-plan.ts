@@ -5,6 +5,7 @@ import { freshlyCut } from './hay-rows'
 import { clearings, printClearings } from './meadow-clear'
 import { Daylight, landPlan } from './meadow-ground'
 import { hayKind, herbGLSL, mostKinds } from './meadow-herbs'
+import { forMap, linkAhead } from './link-ahead'
 import { herbOut, nearPlan, reachOf, type PlanSize } from './meadow-size'
 import { tidy, tidyGLSL } from './meadow-tidy'
 import type { HeathTracks } from './rough-tracks'
@@ -427,6 +428,14 @@ export class MeadowPlan {
     if (fresh) this.draw(renderer, this.squares.flatMap(({ i, j, drawn }, slot) => drawn && !list.includes(slot) &&
       fresh.max.x > i * span && fresh.min.x < (i + 1) * span && fresh.max.z > -(j + 1) * span && fresh.min.z < -j * span ? [slot] : []), tracks, this.known)
     this.known = tracks.laid
+  }
+
+  /** Hands its programs to the driver, for the first map it draws. */
+  link(renderer: T.WebGLRenderer, tracks?: HeathTracks) {
+    forMap(renderer, () => {
+      linkAhead(renderer, this.scene, this.camera)
+      tracks?.link(renderer, this.camera)
+    })
   }
 
   /** The place was cut: draw it all again, or only what lies round one place. */

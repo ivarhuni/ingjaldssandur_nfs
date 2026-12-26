@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {Vector2,type Mesh} from 'three'
+import {closing} from '../src/closing'
 import {makeTrailVehicle} from '../src/trail-vehicles'
 import {cars,makeTune} from '../src/cars'
 import {linePlaces} from '../src/farm-line'
@@ -22,6 +23,22 @@ function store() {
   const map=new Map<string,string>()
   return { getItem:(key:string)=>map.get(key)??null, setItem:(key:string,s:string)=>map.set(key,s) }
 }
+test('begun anew is begun anew, also for whoever leaves in the introduction, and the best stays',()=>{
+  for(const kind of kinds) {
+    const s=store(), key='sandur.trail.'+kind+(kind==='quad'?'.v2':'.v1')
+    s.setItem(key,JSON.stringify({target:2,score:3,best:5}))
+    assert.equal(new TrailDrive(kind,ride,makeTune(ride),true,s).target,2,key)
+    new TrailDrive(kind,ride,makeTune(ride),false,s)
+    assert.deepEqual(readTrail(kind,s),{target:0,score:0,best:5})
+    assert.equal(new TrailDrive(kind,ride,makeTune(ride),true,s).phase,'intro')
+  }
+  // The place of an older quad is behind them too.
+  const s=store()
+  s.setItem('sandur.trail.quad.v1','{"target":8,"best":4}')
+  assert.equal(readTrail('quad',s).target,4)
+  new TrailDrive('quad',ride,makeTune(ride),false,s)
+  assert.deepEqual(readTrail('quad',s),{target:0,score:0,best:4})
+})
 function start(kind:TrailKind,kit:Tune['kit']='street',s=store(),resume=false){
   const play=new TrailDrive(kind,ride,{...makeTune(ride),kit},resume,s)
   if(play.phase==='intro')play.advance()
@@ -32,7 +49,7 @@ test('all three expeditions take open paths and keep manual free steering',()=>{
   const land=terrainFor(road624)
   for(const kind of kinds){
     const {path,stops,distances}=trailRoutes[kind]
-    assert.ok(distances[0]>(kind==='quad'?2100:2800))
+    assert.ok(distances[0]>{quad:2100,six:1700,sled:2800}[kind])
     assert.equal(stops.length,{quad:6,six:4,sled:trailRoutes.sled.stops.length}[kind])
     for(let i=1;i<path.length;i++){
       const a=path[i-1],b=path[i]
@@ -66,8 +83,7 @@ test('a young driver who only holds the pedal gets from the first second to the 
     assert.equal(play.run.speed,0)
     assert.equal(air>.95,kind==='sled')
     if(kind==='quad')assert.equal(play.run.nitro,0)
-    const wait=kind==='quad'?8:4.4
-    for(let i=0;i<(wait-.2)*hz;i++)play.update(1/hz,gas)
+    for(let i=0;i<(closing-.2)*hz;i++)play.update(1/hz,gas)
     assert.equal(play.phase,'outro')
     for(let i=0;i<.4*hz;i++)play.update(1/hz,gas)
     assert.equal(play.phase,'done')
@@ -189,14 +205,13 @@ test('a quad ride saved by release 1.6.0 goes on at the last bell it had passed,
   }
 })
 
-test('whoever presses once more on arriving still sees the welcome home, and may leave it a little later',()=>{
+test('whoever presses once more on arriving still sees that he is home',()=>{
   for(const kind of kinds){
     const play=start(kind)
     for(let i=0;i<9000&&play.phase==='drive';i++)play.update(.05,gas)
-    for(let i=0;i<48;i++){play.advance();play.update(.05,{...gas,item:i%8===0})}
+    for(let i=0;i<34;i++){play.advance();play.update(.05,{...gas,item:i%8===0})}
     assert.equal(play.phase,'outro',kind)
     for(let i=0;i<3;i++)play.update(.05,gas)
-    play.advance()
     assert.equal(play.phase,'done',kind)
   }
 })

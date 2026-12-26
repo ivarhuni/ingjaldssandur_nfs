@@ -5,6 +5,8 @@ import { mkdir } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import assert from 'node:assert/strict'
 import {homeShown,watchHome} from './home-first.mjs'
+import { inHand, menuRows, pressRow, rowOf } from './menu-rows.mjs'
+import { shoreAudit } from './shore-audit.mjs'
 
 const out='.studio/languages'
 // One finished round of a one-player Flugtak cup, as smoke.mjs seeds it.
@@ -23,9 +25,9 @@ try {
   page.setDefaultTimeout(60000) // the first click on Bændahringur builds its cards: three seconds alone, twelve on a full Mac
   // The title car's drive-in has been seen: a first click acts at once.
   await page.addInitScript(()=>sessionStorage.setItem('sandur.arrived','1'))
-  const act=name=>page.locator('[data-act="'+name+'"]').first()
+  const act=name=>page.locator(rowOf(name)).first()
   const click=async name=>{
-    await act(name).click()
+    await pressRow(page,name)
     // A mode with a second local seat asks for the player count first.
     if(['cup','race','map','story','arena'].includes(name) && await page.evaluate(()=>document.body.dataset.screen==='players'))
       await act('players-1').click()
@@ -44,7 +46,7 @@ try {
     const is=locale==='is'
     await page.waitForSelector('html[lang="'+locale+'"] body[data-screen="home"]')
     await page.evaluate(()=>document.fonts.ready)
-    assert.equal(await page.evaluate(()=>document.activeElement.dataset.act),(await homeShown(page)).firstCard)
+    assert.equal(await page.evaluate(inHand),(await homeShown(page)).firstCard)
     assert.equal(await act('settings').textContent(),is?'Stillingar':'Settings')
     const examine=async name=>{
       await page.evaluate(async()=>{await document.fonts.ready;await Promise.allSettled(document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).map(a=>a.finished))})
@@ -90,6 +92,11 @@ try {
         }
         return issues
       })
+      // The pages on the land beside the sea are looked at with their own eyes: every word there, and not only the buttons.
+      if(await page.evaluate(()=>document.body.dataset.shore==='open')) {
+        await menuRows(page).still()
+        problems.push(...(await page.evaluate(shoreAudit)).wrong)
+      }
       if(problems.length) failures.push([id,problems])
       if(is||problems.length||viewport.width===1280)
         await page.screenshot({path:out+'/'+id+'.jpg',quality:90})

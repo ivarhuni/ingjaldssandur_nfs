@@ -18,7 +18,9 @@ import { smooth } from './route'
 
 const mix = (a: number, b: number, u: number) => a + (b - a) * u
 /** Seconds after the car stood still. */
-export const ending = { door: 2, look: 3, adda: 2.4, wave: 4.1, first: 3.8, second: 7.6, back: 9.5, snow: 14, held: 18, greeting: 20, key: 30 } as const
+export const ending = { door: .5, look: 1.4, adda: .8, wave: 1.7, first: 1.9, second: 4.2, back: 5.4, snow: 7, held: 10, greeting: 10.2, key: 12 } as const
+/** Seconds from her second line, for whoever has pressed, until the greeting stands there. */
+const hurry = 2.2
 const leafWide = .88, leafHigh = 1.98, sill = .37, wide = 150 * Math.PI / 180
 
 /** A lit passage behind the door, worked out per pixel from where one looks: floor, walls, a door further in. Nothing stands behind the wall. */
@@ -90,6 +92,8 @@ export class Homecoming {
   /** Seconds since the car stood, or further on when somebody could not wait. */
   private t = -1
   private rush = 0
+  /** Somebody has pressed before she was done. */
+  private asked = false
   private done = false
   private greeted = -1
   private readonly said = new Set<string>()
@@ -140,22 +144,26 @@ export class Homecoming {
   beside(x: number, z: number) { const p = this.house.point(x, 0, z); return { x: p.x, z: p.z, yaw: this.door.yaw } }
   /** Somebody has pressed, and the page may come. Until then the picture stands. */
   get over() { return this.done }
-  /** A press: the last picture comes at once, or it has stood long enough and the page comes. */
+  /** A press: the last picture comes soon, or it is there and the page comes. The door, her wave and her two lines are never run past. */
   press(stood: number) {
     if (stood < .5) return
-    if (this.t < ending.greeting) this.rush ||= Math.max(1, (ending.greeting - this.t) / 1.5)
-    else if (this.greeted >= 3) this.done = true
+    if (this.t < ending.greeting) this.asked = true
+    else if (this.greeted >= 1) this.done = true
   }
+  /** On the keyboard the key he has driven with all evening, not one he has never pressed. */
+  private cap() { const name = this.confirm(); return name === 'Enter' ? this.ctx.hint?.('throttle') ?? 'W' : name }
+  private line(id: string) { if (!this.said.has(id)) { this.said.add(id); this.kit.say(id) } }
 
   update(dt: number, stood: number) {
     if (stood < 0) { if (this.t >= 0) this.reset(); return }
     this.t = this.t < 0 ? 0 : this.t + dt * (this.rush && this.t < ending.greeting ? this.rush : 1)
-    const { t, ctx, kit, glass } = this
+    const { t, ctx, glass } = this
     if (t >= ending.door && !this.said.has('door')) { this.said.add('door'); success(ctx) }
-    if (!this.rush) for (const [id, at] of [['jol-4a', ending.first], ['jol-4b', ending.second]] as const) if (t >= at && !this.said.has(id)) { this.said.add(id); kit.say(id) }
+    for (const [id, at] of [['jol-4a', ending.first], ['jol-4b', ending.second]] as const) if (t >= at) this.line(id)
+    if (this.asked && t >= ending.second) this.rush ||= Math.max(1, (ending.greeting - t) / hurry)
     if (t >= ending.greeting) this.greeted = Math.max(0, this.greeted) + dt
     glass?.toggleAttribute('data-said', t >= ending.greeting)
-    this.key?.show(t >= ending.key ? this.confirm() : undefined, { press: 'tap' })
+    this.key?.show(t >= ending.key ? this.cap() : undefined, { press: 'tap' })
     this.pose(t)
     // The light from the door: a fan over the step and out on the snow.
     const open = smooth(t, ending.door, ending.door + .8)
@@ -164,7 +172,7 @@ export class Homecoming {
   private reset() {
     this.t = this.greeted = -1
     this.rush = 0
-    this.done = false
+    this.asked = this.done = false
     this.said.clear()
     this.glass?.removeAttribute('data-said')
     this.key?.show(undefined)
@@ -172,7 +180,7 @@ export class Homecoming {
   }
   private pose(t: number) {
     const swing = smooth(t, ending.door, ending.door + 1.1), a = wide * swing
-    this.snow.fall(t, smooth(t, ending.snow, ending.snow + 12))
+    this.snow.fall(t, smooth(t, ending.snow, ending.snow + 8))
     this.hall.visible = this.hinge.visible = swing > 0
     this.hall.material.uniforms.open.value = smooth(t, ending.door, ending.door + .5)
     // It stands in the wall when it is shut, and swings free of it.
@@ -180,7 +188,7 @@ export class Homecoming {
     this.hinge.rotation.y = this.door.yaw - a
     if (t >= ending.adda) {
       const id = this.kit.host.speaking, voice = id?.startsWith('jol-4') ? .45 + .4 * Math.abs(Math.sin(t * 9.1) * Math.sin(t * 5.3 + 1)) : 0
-      this.cast.play('arelia', t, [{ do: 'wave', t: ending.wave, dur: 3 }], { blocking: this.path, voice })
+      this.cast.play('arelia', t, [{ do: 'wave', t: ending.wave, dur: 2.6 }], { blocking: this.path, voice })
     } else this.cast.exit('arelia')
   }
 

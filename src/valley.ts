@@ -1,14 +1,17 @@
 import * as T from 'three'
+import { aheadNow, begun, finished } from './ahead'
 import { clearAerial, holdAerial } from './aerial-fog'
 import { courseStory } from './course-story'
 import { FieldBales } from './field-bales'
 import { setGrade } from './grade'
-import { activateGraphics, graphics, holdGraphics } from './graphics'
+import { activateGraphics, activeGraphics, graphics, holdGraphics } from './graphics'
 import { isIcelandic } from './i18n'
 import { lampField } from './lamp-field'
 import { lampsIn } from './lamp-places'
 import { laidOver, linkLate, withTheWorld } from './late-light'
+import { kindOf, linkAhead, linkCasters } from './link-ahead'
 import { dressForLamps } from './night-surfaces'
+import { shortenAhead } from './paint-list'
 import type { Profile } from './profile'
 import { resetRoad, roadSteps } from './road'
 import { roughArt } from './rough-art'
@@ -19,7 +22,7 @@ import { scenerySteps } from './scenery'
 import { applySeason } from './season'
 import { Shadows } from './shadows'
 import { applySkyLighting, skySteps, type SkyLight } from './sky'
-import { advance, drain, type Steps } from './steps'
+import { advance, type Steps } from './steps'
 import { stuntSteps, type Prizes } from './stunt-course'
 import { sameCourse, terrainFor, terrainSteps } from './terrain-height'
 import { filterSurfaces } from './texture-filter'
@@ -100,7 +103,7 @@ export function* valleySteps(canvas:T.WebGLRenderer, view:T.Camera, room:T.Textu
       }
       for(const part of [surfaces,road.pavement,sky.root]) {
         yield
-        canvas.compile(part,view,scene)
+        linkAhead(canvas,part,view,scene)
       }
       canvas.getContext().flush()
     },winter)
@@ -148,6 +151,7 @@ export function* valleySteps(canvas:T.WebGLRenderer, view:T.Camera, room:T.Textu
     }
     yield* linkSteps(canvas,view,scene,parts)
     scene.add(...parts)
+    if(prizes && activeGraphics().shader==='high') aheadNow('short shapes',()=>shortenAhead(parts.filter(part=>part!==sky.root)))
     const burning = light==='day' ? [] : lampsIn(parts)
     anchorLandscape(scene,world,farm)
     const nodes = new Set(scene.children)
@@ -230,31 +234,41 @@ export function* valleySteps(canvas:T.WebGLRenderer, view:T.Camera, room:T.Textu
 }
 
 // Link a few materials at a time. The scene holds nothing but its lights
-// until then, so each call has little to walk through.
-function* linkSteps(canvas:T.WebGLRenderer, view:T.Camera, scene:T.Scene, parts:readonly T.Object3D[]):Steps<void> {
-  const seen = new Set<T.Material>(), batch = new T.Group()
+// until then, so each call has little to walk through. What cannot be linked
+// here is linked by its first draw, and after a few of those all the rest is.
+export function* linkSteps(canvas:T.WebGLRenderer, view:T.Camera, scene:T.Scene, parts:readonly T.Object3D[]):Steps<void> {
+  const seen = new Map<T.Material,Set<string>>(), batch = new T.Group()
+  let patience = 3
   const link = () => {
-    const late = laidOver()
-    canvas.compile(withTheWorld(batch,late),view,scene)
-    linkLate(canvas,view,batch,late)
+    const late = laidOver(), went = linkAhead(canvas,withTheWorld(batch,late),view,scene)
+    if(!linkLate(canvas,view,batch,late) || !went) patience--
     canvas.getContext().flush()
-    batch.children.length = 0
   }
   const drawn:T.Object3D[] = []
   for(const part of parts) part.traverse(node=>{ if((node as Partial<T.Mesh>).material) drawn.push(node) })
   for(const node of drawn) {
     const {material} = node as T.Mesh
     const all = Array.isArray(material) ? material : [material]
-    if(all.every(one=>seen.has(one))) continue
-    for(const one of all) seen.add(one)
+    // The same surface on a mesh of another kind is another program.
+    const kind = kindOf(node)
+    if(all.every(one=>seen.get(one)?.has(kind))) continue
+    for(const one of all) {
+      const kinds = seen.get(one)
+      if(kinds) kinds.add(kind)
+      else seen.set(one,new Set([kind]))
+    }
     // Only this node: its children have their turn.
     const {children} = node
     node.children = []
     batch.children.push(node)
-    link()
-    node.children = children
+    try { link() } finally {
+      batch.children.length = 0
+      node.children = children
+    }
+    if(!patience) break
     yield
   }
+  linkCasters(canvas,parts,view,scene)
 }
 
 /** Resume gives a draft back the look it had when its last slice ended. */
@@ -267,14 +281,19 @@ export class Valleys {
   private draft?:Draft
   /** Valleys built, driven again and dropped. */
   readonly counts = {built:0, reused:0, dropped:0}
-  constructor(private readonly canvas:T.WebGLRenderer, private readonly view:T.Camera, private readonly room:()=>T.Texture) {}
+  constructor(private readonly canvas:T.WebGLRenderer, private readonly view:T.Camera, private readonly room:()=>T.Texture,
+    /** Called while a valley that waited still stands: whoever works on it stops. */
+    private readonly leaving?:(valley:Valley)=>void) {}
 
   private fits(valley:Valley|undefined, plan:ValleyPlan) {
     return !!valley && valley.key===keyOf(plan) && sameCourse(valley.plan.track,plan.track)
   }
-  private start(plan:ValleyPlan) {
+  private build(plan:ValleyPlan) {
     this.counts.built++
-    return this.draft = {key:keyOf(plan), track:plan.track, steps:valleySteps(this.canvas,this.view,this.room(),plan),
+    return valleySteps(this.canvas,this.view,this.room(),plan)
+  }
+  private start(plan:ValleyPlan) {
+    return this.draft = {key:keyOf(plan), track:plan.track, steps:begun('valley',this.build(plan)),
       resume:()=>{ this.canvas.shadowMap.enabled = false }} as Draft
   }
   /** Everything shared by all scenes that building one changes. */
@@ -286,6 +305,9 @@ export class Valleys {
       shadowMap.type = type
     }
   }
+
+  /** The one that waits for this plan, whole. */
+  waiting(plan:ValleyPlan) { return [this.kept,this.draft?.valley].find(valley=>this.fits(valley,plan)) }
 
   /** Work on the next valley in idle time. True when it waits here, whole, and there was nothing to do. */
   prepare(plan:ValleyPlan, budgetMs:number) {
@@ -323,14 +345,15 @@ export class Valleys {
       this.counts.reused++
       return this.lent = kept!
     }
-    let {draft} = this
-    if(!draft || draft.key!==keyOf(plan) || !sameCourse(draft.track,plan.track)) {
-      this.dropDraft()
-      draft = this.start(plan)
-    }
+    if(this.draft && (this.draft.key!==keyOf(plan) || !sameCourse(this.draft.track,plan.track))) this.dropDraft()
+    const {draft} = this
     this.draft = undefined
-    if(!draft.valley) draft.resume()
-    return this.lent = draft.valley ?? drain(draft.steps)
+    if(draft?.valley) return this.lent = draft.valley
+    draft?.resume()
+    return this.lent = finished(draft?.steps,()=>{
+      this.canvas.shadowMap.enabled = false
+      return this.build(plan)
+    },'the valley')
   }
 
   /** The race is over: hold on to its valley, and no other. */
@@ -350,6 +373,7 @@ export class Valleys {
   /** Another scene is on the screen and has linked its shaders. Free the last one's. */
   drop() {
     if(!this.kept) return
+    this.leaving?.(this.kept)
     this.kept.dispose()
     this.kept = undefined
     this.counts.dropped++
@@ -359,8 +383,10 @@ export class Valleys {
     this.draft = undefined
     if(!draft) return
     this.counts.dropped++
-    if(draft.valley) draft.valley.dispose()
-    else draft.steps.return(undefined as never)
+    if(draft.valley) {
+      this.leaving?.(draft.valley)
+      draft.valley.dispose()
+    } else draft.steps.return(undefined as never)
   }
   clear() {
     this.drop()

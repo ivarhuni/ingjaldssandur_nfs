@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { _electron } from 'playwright-core'
+import { rowOf } from './menu-rows.mjs'
 
 const [label='latest', count='4'] = process.argv.slice(2)
 const loops = Number(count)
@@ -31,7 +32,7 @@ try {
   const click = async id => {
     // Valley tour sits under More modes (decision 4.1).
     if (id === 'tour' && await page.evaluate(() => document.body.dataset.screen === 'home')) await page.locator('[data-act="events"]').first().click()
-    await page.locator('#ui [data-act="'+id+'"]').click()
+    await page.locator(rowOf(id)).first().click()
   }
   const screen = id => page.waitForSelector('body[data-screen="'+id+'"]')
   const press = key => page.keyboard.press(key)

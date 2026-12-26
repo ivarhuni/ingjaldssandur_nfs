@@ -241,6 +241,9 @@ export function seam(choice:SplitChoice, width:number, height:number, angle=0) {
   return {x,y,z:-(x*Math.ceil(width/2)+y*height/2)}
 }
 
+/** The same line where the two pictures begin this many pixels from the left. */
+export const shifted = (line:{x:number,y:number,z:number}, left:number) => ({...line,z:line.z-line.x*left})
+
 /**
  * The clip-space map from a region's design frame into its drawn box, for
  * art authored in clip space (the speed streaks): scale x, y, then offset.

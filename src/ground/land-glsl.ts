@@ -39,8 +39,10 @@ export const landLook = {
     float altitude = p.y, range = length(cameraPosition - p);
     vec2 dx = dFdx(base), dy = dFdy(base);
     // One pixel in metres: the longer of its two sides, both together, and the size of a noise that goes with it (levelOf). Measured once here for everything below.
-    // crisp is for what must not go soft where the ground is seen at a slant: up to one size sharper.
-    float wide = sqrt(max(dot(dx,dx),dot(dy,dy))), pixel = sqrt(length(dx) * length(dy)), sharp = levelOf(wide), crisp = max(levelOf(pixel), sharp - 1.), brimWide = fwidth(vCover.z);
+    // crisp is for what must not go soft where the ground is seen at a slant: up to one size sharper. That is for the ground one drives past.
+    // On a mountain it would swarm as the car goes by, so there everything rests: nothing is read sharper than its long side, and what is only grain (quiet) one size softer.
+    float rest = isOrthographic ? 0. : smoothstep(90.,350.,range);
+    float wide = sqrt(max(dot(dx,dx),dot(dy,dy))), pixel = sqrt(length(dx) * length(dy)), sharp = levelOf(wide), crisp = mix(max(levelOf(pixel), sharp - 1.), sharp, rest), quiet = crisp + rest, brimWide = fwidth(vCover.z);
     float bed = altitude + .015 * base.x - .022 * base.y;
     vec2 bedRise = vec2(dFdx(bed), dFdy(bed));
     // What the plan says first: bog, river gravel, tended ground, springs. Noise only frays its edges.
@@ -99,20 +101,20 @@ export const landLook = {
       // Loose rock comes down in streaks: noise laid out along the contour and stretched down the hill.
       if (cut.b > .04) {
         // Two fixed walls and a blend between them: turned with every slope the streaks would close into rings, like the grain of wood.
-        float facing = smoothstep(.35,.65, abs(up.x) / (abs(up.x) + abs(up.z) + 1e-4)), streak = sharp - 6.209;
+        float facing = smoothstep(.35,.65, abs(up.x) / (abs(up.x) + abs(up.z) + 1e-4)), streak = sharp + rest - 6.209;
         // Most of the hill looks one way or the other and needs only one of the two.
         run = vec4(0.);
         if (facing < 1.) run += (1. - facing) * textureLod(slowNoise, vec2(base.x / 74., altitude / 210.), streak);
         if (facing > 0.) run += facing * textureLod(slowNoise, vec2(base.y / 74. + .37, altitude / 210.), streak);
       }
-      stony = smoothstep(.16,.42, cut.b + .34 * (run.b - .5) + .30 * (fine.a - .5) + .16 * (small.b - .5)) * mount;
+      stony = smoothstep(.16,.42, cut.b + .34 * (run.b - .5) + (.30 - .10 * rest) * (fine.a - .5) + (.16 - .08 * rest) * (small.b - .5)) * mount;
       // Rock stands in blocks a few metres wide and taller than wide, laid out along the bed of each flow.
       strike = abs(up.x) > abs(up.z) ? vec2(base.y,bed) : vec2(base.x,bed);
       // Where the hill is steep enough the end of a flow stands bare. Low down most of them lie under what fell from above.
       float stands = smoothstep(.09,.20, steep + .12 * (fine.r - .5)) * smoothstep(110.,240., altitude + 90. * (mid.g - .5)) * (1. - .75 * smoothstep(.55,.72,hollowed));
       if (cut.b > .28 || stands > 0.) {
         crag = textureLod(swell, strike / vec2(64.,130.), max(crisp, levelOf(length(bedRise))) - 6.);
-        flow = flowAt(strike + vec2(0.,3. * crag.r), sharp, length(bedRise), .5 * (fine.b + small.r));
+        flow = flowAt(strike + vec2(0.,3. * crag.r), sharp, length(bedRise) * (1. + 4. * rest), .5 * (fine.b + small.r));
         ledge = flow.face * flow.shows * stands;
       }
       // A wall ends at the lip of a flow, not anywhere on it.
@@ -164,14 +166,14 @@ export const landLook = {
     if (rooted * wild > .01 && max(stony, wall) < 1.) {
       // Out there the heath is thickets and pale grass, the hill a mat of moss with boulders in it.
       bool mossy = .8 * hill + .55 * tended + ragged > .5;
-      if (away > 0.) grass *= mix(vec3(1.), blownUp(mossy ? ${moss.sheet} : ${heath.sheet}, mossy ? ${moss.lift} : ${heath.lift}, base, mid.rg, pixel, crisp), away * wild * (1. - .6 * bog) * mix(.60, .42, tended) * (1. - .6 * smoothstep(.5,1.6,pixel)));
+      if (away > 0.) grass *= mix(vec3(1.), blownUp(mossy ? ${moss.sheet} : ${heath.sheet}, mossy ? ${moss.lift} : ${heath.lift}, base, mid.rg, pixel, quiet), away * (1. - .3 * rest) * wild * (1. - .6 * bog) * mix(.60, .42, tended) * (1. - .6 * smoothstep(.5,1.6,pixel)));
       // Birch and willow like the hollows and the edge of the bog, leave the grazed land to the sheep and give up on the high ground.
       float grown = altitude > 280. || steep > .30 ? 0. : clamp(.62 * smoothstep(.34,.62, mid.b + .5 * (fine.r - .5)) + .30 * spring, 0., 1.) * (1. - .80 * tended) * (1. - .6 * bog) * (1. - smoothstep(120.,240., altitude + 80. * (mid.a - .5))) * (1. - smoothstep(.16,.30,steep));
       // Bare mountains ask for no picture of birch.
       if (grown > 0.) {
-        vec3 birch = thickets(base, mid.rg, fine.g, grown, pixel, normalize(sunWay.xz + 1e-4), crisp);
-        grass *= 1. - .34 * birch.z * rooted * wild;
-        grass = mix(grass, mix(vec3(.066,.082,.032), vec3(.112,.132,.046), small.b) * (1. + .55 * birch.y) * mix(.62, 1.42, fine.a), birch.x * rooted * wild * .92);
+        vec3 birch = thickets(base, mid.rg, fine.g, grown, pixel * (1. + rest), normalize(sunWay.xz + 1e-4), quiet);
+        grass *= 1. - (.34 - .12 * rest) * birch.z * rooted * wild;
+        grass = mix(grass, mix(vec3(.066,.082,.032), vec3(.112,.132,.046), small.b) * (1. + .55 * birch.y) * mix(.62, 1.42, fine.a), birch.x * rooted * wild * (.92 - .30 * rest));
       }
     }
 
@@ -192,6 +194,8 @@ export const landLook = {
       slope += near.slope * .5 * close;
     }
 
+    // What the snow lets through of a field: the grass along its wire, its ditch, the passes of the mower.
+    float alongWire = 0., inDitch = 0.; vec2 passes = vec2(0.);
     if (field > .01) {
       // Every pass of the mower lays the grass the other way: that is a slope, not a colour, so it turns with the sun.
       vec2 row = vec2(-sin(plot.z),cos(plot.z)), q = base + vec2(676.46,1917.8);
@@ -199,7 +203,8 @@ export const landLook = {
       float turns = smoothstep(7.,9.,edge), lay = mix(edge, across, turns) / wide;      // round the headland first, then up and down
       float span = length(vec2(dot(row,dx),dot(row,dy))) / wide, seen = 1. - smoothstep(.25,.75,span);
       float swing = smoothstep(-.3,.3, sin(lay * PI)) * 2. - 1.;
-      slope += row * swing * .13 * seen * plot.w * field;
+      passes = row * swing * seen * plot.w * field;
+      slope += passes * .13;
       g.colour *= 1. + .07 * swing * seen * plot.w * field;
       // Raked rows of drying hay on the youngest cuts, where the meadow piles its blades into ridges and the baler has left bales (hay-rows.ts).
       vec2 rake = hayRidge(q, plot.z, plot.w, edge, small.r);
@@ -214,6 +219,7 @@ export const landLook = {
       g.colour = mix(g.colour, vec3(.112,.146,.052) * (.8 + .4 * small.g), ditch * .75);
       g.colour = mix(g.colour, vec3(.316,.282,.140) * (.8 + .4 * small.r), wire * .60);
       shade *= 1. - .12 * ditch;
+      alongWire = wire; inDitch = ditch;
     }
 
     // Sheep walk along the hill, never up it: narrow bare treads a few metres apart.
@@ -228,7 +234,7 @@ export const landLook = {
     if (stony > .01 && wall < 1.) {
       Ground t = Ground(LAND_SCREE, .08, vec2(0.), .88, .85);
       float blown = smoothstep(80.,210.,range);
-      if (blown > 0.) t.colour *= mix(vec3(1.), blownUp(${scree.sheet}, ${scree.lift}, base, mid.gb, pixel, crisp), blown);
+      if (blown > 0.) t.colour *= mix(vec3(1.), blownUp(${scree.sheet}, ${scree.lift}, base, mid.gb, pixel, quiet + 1.2 * rest), blown);
       if (range < 210.) {
         Ground s = ground(GROUND_SCREE, base, dx, dy);
         float far = blown;
@@ -248,7 +254,7 @@ export const landLook = {
       float far = smoothstep(120.,260.,range);
       vec3 side = abs(up.x) > abs(up.z) ? vec3(0.,0.,1.) : vec3(1.,0.,0.);
       if (far > 0.) {
-        Ground s = farWall(strike, flow.id, vec2(abs(up.x) > abs(up.z) ? dx.y : dx.x, bedRise.x), vec2(abs(up.x) > abs(up.z) ? dy.y : dy.x, bedRise.y));
+        Ground s = farWall(strike, flow.id, vec2(abs(up.x) > abs(up.z) ? dx.y : dx.x, bedRise.x) * (1. + rest), vec2(abs(up.x) > abs(up.z) ? dy.y : dy.x, bedRise.y) * (1. + rest));
         vec3 tone = landTone(GROUND_CLIFF, s);
         c = Ground(LAND_BASALT * tone * mix(vec3(1.), tone, .6), .2 * s.height / .5, vec2(0.), s.rough, s.open);
         bent = groundNormal(face, side, vec3(0.,1.,0.), s.slope * .8);
@@ -274,13 +280,16 @@ export const landLook = {
     if (mount > 0.) shade *= 1. - .42 * smoothstep(.52,.80,hollowed) + .16 * smoothstep(.46,.30,hollowed);
 
     // The river's own gravel and sand, and the stone that spills from the road.
-    float brim = vCover.z + 4. * ragged, spill = 0., drowned = 0., bar = 0., home = 0., bank = 0., cutIn = 0., sand = 0.;
+    float brim = vCover.z + 4. * ragged, laid = .5, reaches = 0., spill = 0., drowned = 0., bar = 0., home = 0., bank = 0., cutIn = 0., sand = 0.;
     // Most of the valley is far from all of it.
     if (vCover.z < 8.2 || vCover.y < 3.5 || vCover.x > 0. || plan.g > .04 || p.y < .1) {
       spill = 1. - smoothstep(.0,1.5, vCover.y + 2.4 * (fine.g - .5) + 1.6 * (small.b - .5));
       // Under the sea lies sand, also where the river has cut its way out: neither gravel nor turf nor a bank, which shone through the water as a green trail.
       drowned = 1. - smoothstep(-.35,.1, p.y);
-      bar = max(smoothstep(.40,.60, plan.g + ragged - .10 * lump), 1. - smoothstep(1.2,3.6,brim));
+      // Gravel lies the way the water ran: its edge goes out into the grass in tongues along the stream, and what is left between them is tufts, never a torn line.
+      laid = plan.g > .04 ? textureLod(slowNoise, vec2(vCover.z / 60. + .22 * mid.r, .5 * mid.a + .13 * fine.r), sharp - 5.907).g : .5;
+      reaches = plan.g + .60 * (laid - .5) * smoothstep(.04,.25,plan.g) + .45 * ragged - .16 * lump * (1. - blurred);
+      bar = max(smoothstep(.36,.64, reaches), 1. - smoothstep(1.2,3.6,brim));
       // The home field at Brekka runs down to the water: a cut bank of turf over earth, and shingle only at its foot.
       home = (1. - smoothstep(210.,435.,length(base - vec2(249.7,602.1)))) * smoothstep(2.,6.,vCover.y);
       bar = mix(bar, 1. - smoothstep(.3,1.5,brim), home);
@@ -302,11 +311,13 @@ export const landLook = {
       }
     #endif
     float gravel = max(bar, spill) * (1. - drowned), pool = 0.;
+    // On stony soil the grass is thin and pale before it ends.
+    g.colour = mix(g.colour, vec3(.262,.236,.128) * (.8 + .4 * small.r), .55 * smoothstep(.10,.40,reaches) * smoothstep(.04,.20,plan.g) * (1. - wall));
     if (gravel > .01) {
-      vec3 own = mix(LAND_GRAVEL * .84, vec3(.330,.304,.256), smoothstep(.32,.74,fine.b + .7 * (small.a - .5))) * (.86 + .30 * small.r);
+      vec3 own = mix(vec3(.206,.196,.174), vec3(.318,.300,.262), smoothstep(.32,.74,fine.b + .7 * (small.a - .5))) * (.86 + .30 * small.r);
       // From the air the bars are what one sees: long tongues of pale sand and darker cobbles that lie the way the water ran, warm grey like all stone here.
-      float seen = smoothstep(45.,140.,range), laid = textureLod(slowNoise, vec2(vCover.z / 60. + .22 * mid.r, .5 * mid.a + .13 * fine.r), sharp - 5.907).g;
-      own = mix(own, mix(vec3(.196,.180,.146), vec3(.372,.338,.268), smoothstep(.36,.62, laid + .20 * (fine.b - .5))) * (.90 + .20 * small.r), seen);
+      float seen = smoothstep(45.,140.,range);
+      own = mix(own, mix(vec3(.196,.185,.160), vec3(.366,.344,.292), smoothstep(.36,.62, laid + .20 * (fine.b - .5))) * (.90 + .20 * small.r), seen);
       int stones = bar >= spill ? GROUND_SHINGLE : GROUND_GRAVEL_LOOSE;
       if (bar < spill) own = vec3(.290,.252,.206);
       Ground s = Ground(own, .03, vec2(0.), .85, .9);
@@ -317,6 +328,12 @@ export const landLook = {
         vec3 tone = min(landTone(stones, t), vec3(mix(2.6,1.35,smoothstep(12.,60.,range))));
         tone = mix(tone, vec3(1.), far);
         s = Ground(own * tone, t.height, t.slope * (1. - far), t.rough, mix(t.open, .9, far));
+        // The river sorts its stones: beds of cobbles as big as loaves lie among the pebbles, and those one sees from the car.
+        float cobbles = bar >= spill ? smoothstep(.44,.60, fine.g + .45 * (small.b - .5)) * (1. - smoothstep(60.,110.,range)) : 0.;
+        if (cobbles > .01) {
+          Ground big = ground(stones, base * .27 + .37, dx * .27, dy * .27);
+          s = groundMix(s, Ground(own * 1.06 * min(landTone(stones, big), vec3(1.9)), big.height, big.slope, big.rough, big.open), cobbles, .06);
+        }
       }
       if (seen > 0. && bar >= spill) s.colour *= mix(vec3(1.), blownUp(${shingle.sheet}, ${shingle.lift}, base, mid.gr, pixel, crisp), .8 * seen);
       if (cutIn > .01) {
@@ -325,7 +342,7 @@ export const landLook = {
         vec3 soil = mix(LAND_EARTH * 2.1, vec3(.262,.212,.152), smoothstep(.42,.62,beds)) * (.7 + .7 * small.b);
         s.colour = mix(s.colour, soil * mix(1., s.colour.g / max(.05, own.g), .7), cutIn * smoothstep(.5,1.6,brim));
       }
-      s.colour *= mix(1., .58, 1. - smoothstep(.3,1.4,vCover.z));        // wet stones by the water
+      s.colour *= mix(1., .58, 1. - smoothstep(.2,3.4,vCover.z + 1.6 * ragged));        // wet stones by the water, drying outwards
       s.rough = mix(s.rough, .38, 1. - smoothstep(.2,1.2,vCover.z));
       float water = max(seen, aloft);
       if (plan.g > .3 && bar > .5 && sand < .5) {
@@ -333,7 +350,7 @@ export const landLook = {
         float broad = smoothstep(.60,.86, plan.g + .10 * ragged) * (1. - smoothstep(.010,.026,1. - up.y)) * smoothstep(5.,9.,vCover.z) * smoothstep(1.,3.,vCover.y) * (1. - home) * (1. - sand);
         vec2 arms = broad > 0. ? armsOf(base, sharp, vCover.z, brimWide) * broad : vec2(0.);
         pool = arms.x * water;
-        s.colour *= 1. - .40 * arms.y;
+        s.colour *= 1. - .20 * arms.y;
         #ifdef WINTER
           s.colour = mix(s.colour, vec3(.44,.53,.58) * (.86 + .28 * small.b), pool);
           s.rough = mix(s.rough, .30, pool);
@@ -348,7 +365,8 @@ export const landLook = {
         s.slope *= 1. - pool;
       }
       Ground b = Ground(g.colour, g.height, vec2(0.), g.rough, g.open);
-      s = groundMix(b, s, gravel, .02);
+      // Near by the stones and the tufts take turns; from afar the two run into each other.
+      s = groundMix(b, s, gravel, mix(.06,.60,smoothstep(20.,110.,range)));
       bentUp = groundNormal(mix(bentUp, up, gravel), vec3(1.,0.,0.), vec3(0.,0.,1.), s.slope);
       g = s;
       shade = mix(shade, 1., gravel);
@@ -395,19 +413,24 @@ export const landLook = {
       {
         float lay = .33 + .16 * (mid.r - .5) + .9 * (hollowed - .5) * mount + .10 * smoothstep(40.,320.,altitude) - .10 * smoothstep(.3,.75,cut.b * mount) + .05 * (fine.a - .5);
         float stands = mix(.28 * (tussock.x / .66 + .5) + .10 * (hummock.x / 1.9 + .5), .05, field) + .06 * (g.height > 0. ? g.height / .19 : 0.) * stony;
-        float catches = smoothstep(.50,.80,bentUp.y + .20 * (small.r - .5));
+        // On a wall it finds no hold. Turf holds it on every bank, however steep.
+        float catches = smoothstep(mix(.30,.50,mount),mix(.56,.80,mount),bentUp.y + .20 * (small.r - .5));
         // The wind sweeps the crowns of the gravel bars; between them the snow lies, and by the water it has melted.
         float windswept = max(smoothstep(.44,.62, fine.b + .5 * (mid.g - .5) + .3 * (small.a - .5)), 1. - smoothstep(1.,3.5,brim));
-        iced = smoothstep(-.045,.055, lay - stands) * catches * (1. - .9 * bar * windswept) * (1. - .8 * bank) * (1. - roads.x * (.25 + .6 * roads.y));
+        iced = smoothstep(-.045,.055, lay - stands) * catches * (1. - .9 * bar * windswept) * (1. - .8 * bank * (1. - smoothstep(1.,4.,brim + 2. * (small.g - .5)))) * (1. - roads.x * (.25 + .6 * roads.y));
         // The sea melts what falls into it, and every tide what lies on the sand it reaches: a bare wet edge, never white ground under the water.
         iced *= min(smoothstep(.10,.45, p.y - .9 * (mid.g - .5) - .4 * (small.a - .5)), smoothstep(-.05,.20, p.y));
+        // A field is mown and lies smooth and white. Round it the heath stands through the snow in straws, thickest along the wire where nobody mows. Beside the car the meadow's own straws stand there, and a drawn one would be a stain.
+        float straws = wild * leafy * (1. - .7 * mount) * blurred * (.03 + .19 * smoothstep(.44,.66, fine.g + .5 * (mid.a - .5) + .25 * (small.b - .5)));
+        iced *= 1. - max(straws, .60 * alongWire * smoothstep(12.,75.,range) * leafy * smoothstep(.36,.60, small.g + .5 * (fine.a - .5)));
         vec4 drift = texture(swell, base * mat2(.92,-.39,.39,.92) / vec2(24.,88.));
         Ground crust = Ground(vec3(1.), 0., vec2(0.), .62, 1.);
         if (range < 160.) { crust = ground(GROUND_SNOW, base, dx, dy); crust.slope *= 1. - smoothstep(90.,160.,range); }
         // Fresh snow gives back 86 % at the very most, old wind crust in the lee of things less.
         float crusted = smoothstep(.36,.66, fine.g + .5 * (mid.a - .5));
         vec3 white = mix(vec3(.70,.745,.80), vec3(.775,.80,.835), crusted) * (.96 + .06 * small.r);
-        vec3 bare = g.colour * vec3(.82,.70,.62);
+        white *= mix(vec3(1.), vec3(.80,.86,.95), .55 * inDitch);
+        vec3 bare = g.colour * mix(vec3(.82,.70,.62), vec3(.72,.73,.75), gravel * (1. - cutIn)) * (1. - .35 * cutIn);      // earth is brown, gravel stays grey
         bare = mix(bare, vec3(dot(bare,vec3(.33))) * vec3(1.45,1.15,.78), leafy);          // straw, not green
         g.colour = mix(bare, white, iced);
         // Sastrugi: the wind of the last storm has cut low steps, all the same way. Short and
@@ -416,6 +439,7 @@ export const landLook = {
         vec4 comb = texture(swell, along / vec2(4.1,9.) + .3);
         float combed = (1. - smoothstep(60.,170.,range)) * (1. - .7 * mount);
         vec2 s = crust.slope * (.32 + .26 * (1. - smoothstep(6.,34.,range))) + drift.gb * vec2(.016,.005) + mat2(.92,-.39,.39,.92) * comb.gb * vec2(.024,.011) * combed + (hummock.yz * .5 + tussock.yz * .22) * (1. - mount);
+        s += passes * .030;
         bentUp = normalize(mix(bentUp, groundNormal(normalize(mix(vec3(0.,1.,0.),up,.9)), vec3(1.,0.,0.), vec3(0.,0.,1.), s), iced));
         g.rough = mix(g.rough, .62, iced);
         g.open = mix(g.open, 1., iced);
@@ -455,10 +479,17 @@ export const landLook = {
     #ifdef SUNSET
       // The low sun strikes every bank of the river square on. From afar that is a yellow line drawn round the water, so there it lies in the light of the meadow beside it.
       reflectedLight.directDiffuse *= mix(vec3(1.), vec3(.46,.52,.62), bank * smoothstep(80.,220.,range) * (1. - iced));
-      // Grey stone between a red sun and a blue sky turns violet. Real gravel lies in dust and lichen and sees warm ground all round.
-      {
+    #endif
+    #ifndef AURORA
+      // Grey stone under a blue sky turns blue, and between that and a red sun violet. Real gravel lies in dust and lichen and sees warm ground all round.
+      if (gravel > 0.) {
         vec3 stone = max(diffuseColor.rgb, vec3(1e-3)), fall = reflectedLight.indirectDiffuse / stone;
-        reflectedLight.indirectDiffuse = mix(fall, dot(fall, vec3(.24,.56,.20)) * vec3(1.10,1.06,.76), .85 * gravel * (1. - iced) * (1. - pool)) * stone;
+        #ifdef SUNSET
+          const vec4 round_ = vec4(1.10,1.06,.76,.85);
+        #else
+          const vec4 round_ = vec4(1.02,1.01,.94,.80);
+        #endif
+        reflectedLight.indirectDiffuse = mix(fall, dot(fall, vec3(.24,.56,.20)) * round_.rgb, round_.a * gravel * (1. - iced) * (1. - pool)) * stone;
       }
     #endif
     #ifdef AURORA

@@ -3,7 +3,7 @@ import { coated, coatOf, creaseNormals, fineItems, flatten, forged, lathe, prism
 import type { Forge } from './forge'
 import { inArena, stock, type Paint } from './paints'
 import { drawLink, drawRack, drawSupply, wayHome, type Roof } from './rack'
-import { shade } from './shade'
+import { shade, unshaded, whenShaded } from './shade'
 import { rest, type Act } from './stagecraft'
 import { bazooka, rocket } from './bazooka'
 import { homing, seeker } from './homing'
@@ -231,11 +231,14 @@ export class Kit {
 
   add(name:string, parent:T.Object3D, make:()=>T.BufferGeometry, material:T.Material) {
     const key=this.palette+'/'+name+(this.fine ? '/fine' : '')
-    let geometry=geometries.get(key)
+    const own=unshaded()
+    let geometry=geometries.get(key) ?? own?.get(key)
     if (!geometry) {
-      geometry=make()
-      geometry.name=key
-      geometries.set(key,geometry)
+      const made=geometry=make()
+      made.name=key
+      own?.set(key,made)
+      // Somebody who could not wait may have made it whole meanwhile.
+      whenShaded(()=>{ if (!geometries.has(key)) geometries.set(key,made) })
     }
     const mesh = new T.Mesh(geometry,material)
     mesh.name = name
@@ -349,7 +352,7 @@ export class Kit {
     for (const {mesh,alone} of fresh) {
       if (alone) shade([{...entry(mesh,true),matrix:new T.Matrix4()}])
       mesh.userData.alone=alone
-      if (!this.fine) flatten(mesh.geometry)
+      if (!this.fine) whenShaded(()=>{flatten(mesh.geometry)})
     }
     fresh.length=0
   }

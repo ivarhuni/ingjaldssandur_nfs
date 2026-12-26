@@ -28,6 +28,7 @@ export const heaps:Readonly<Record<HeapKind,Look>>={
   wool:{wide:1.75,high:1.22,dust:0xf3ecdd,breath:0.1,bits:0xf6efe0},
   foam:{wide:1.75,high:1.20,dust:0xffffff,breath:0.1,bits:0xffffff},
   mud:{wide:2.05,high:.08,flat:true,dust:0x6b4a2c,breath:0.05,bits:0x4a3522},
+  dung:{wide:1.6,high:1.2,dust:0x9a7a50,breath:0.05,bits:0x5e3d1f},
   windman:{wide:1.7,high:.70,dust:0xf4e2c8,breath:0.05,bits:0xf0641e},
   snow:{wide:2.95,high:.72,flat:true,dust:0xeef4fb,breath:0.22,bits:0xf4f8ff},
   sawdust:{wide:1.75,high:1.16,dust:0xe9c48c,breath:0.18,bits:0xf0cf98},
@@ -156,6 +157,18 @@ export class Heap implements Landing {
       blubs.frustumCulled=false
       body.add(pool.mesh,blubs)
       this.slap(0)
+    } else if(kind==='dung') {
+      // The mission's own heap comes in here (wear). Until then, and wherever it brings none, one like it.
+      const dome=own(new T.SphereGeometry(1,48,24,0,Math.PI*2,0,Math.PI*.56)), p=dome.attributes.position
+      for(let i=0;i<p.count;i++) {
+        const x=p.getX(i), y=p.getY(i), z=p.getZ(i), a=Math.atan2(z,x), low=1-y, b=1+.06*Math.sin(a*5+y*5)*low+.05*Math.sin(a*9+y*9+1)*low+.04*Math.sin(y*16+a*2)
+        p.setXYZ(i,x*look.wide*b,Math.max(-.1,y)*look.high,z*look.wide*b)
+      }
+      fastNormals(dome)
+      shown(new T.Mesh(dome,own(new T.MeshStandardMaterial({color:0x5e3d1f,roughness:.42})))).name='Heap · dung'
+      const loose=shown(new T.Mesh(own(strewn(look.wide,look.high,260,stuffs.hay)),own(new T.MeshStandardMaterial({vertexColors:true,roughness:.92}))))
+      loose.name='Heap · straw'
+      loose.castShadow=false
     } else if(kind==='windman') {/* He lies there himself: src/party/wind-men.ts. */}
     else if(kind==='lummur')this.pancakes()
     else this.tub()
@@ -422,6 +435,12 @@ export function wig(kind:HeapKind,who:'aron'|'joi',shelf:Shelf,own:<X extends {d
     const star=who==='aron'?0xf0803c:0xd9503f, x=who==='aron'?-7:8
     for(let i=0;i<5;i++) {const a=i*Math.PI*.4+.3;m.ball('cloth',[2.1,1.1,4.6],[x+Math.sin(a)*3.6,crown+1.6-.12*Math.abs(Math.sin(a)*3),3+Math.cos(a)*3.6],star,[0,a,0])}
     m.ball('cloth',[2.7,1.6,2.7],[x,crown+1.9,3],star)
+  } else if(kind==='dung') {
+    // One thick cap of it, plump and round, and hay that stands out of it.
+    m.ball('coat',[19,11,19],[0,crown-4,egg.cz-1.5],0x5e3d1f)
+    for(let i=0;i<9;i++) {const a=i*.698+(who==='aron'?0:.3), s=4.4+2.6*lot();m.ball('coat',[s,s*.86,s],[Math.cos(a)*14.5,crown-7+3*lot(),egg.cz-1.5+Math.sin(a)*13.5],i%3?0x5e3d1f:0x6d4825)}
+    m.ball('coat',[7,5,7],[who==='aron'?3:-4,crown+7,egg.cz],0x6d4825)
+    loose('hay',110)
   } else if(kind==='foam'||kind==='snow') {
     const foam=kind==='foam', white=foam?0xfbfdff:0xf4f8ff, stuff=foam?'coat':'cloth'
     // A tall soft hat, a little to one side.
@@ -467,9 +486,9 @@ export class Bits {
   private awake=false
   private readonly lot=dice(99)
   constructor(readonly kind:HeapKind,private readonly many=170) {
-    const round=kind==='foam'||kind==='snow'||kind==='sea'||kind==='mud', g=round?new T.SphereGeometry(1,8,6):kind==='lummur'?new T.IcosahedronGeometry(1,0):new T.PlaneGeometry(.35,2.4,1,3)
+    const round=kind==='foam'||kind==='snow'||kind==='sea'||(kind==='mud'||kind==='dung'), g=round?new T.SphereGeometry(1,8,6):kind==='lummur'?new T.IcosahedronGeometry(1,0):new T.PlaneGeometry(.35,2.4,1,3)
     if(!round&&kind!=='lummur') {const p=g.attributes.position;for(let i=0;i<p.count;i++)p.setZ(i,.5*Math.sin(p.getY(i)*1.3));fastNormals(g)}
-    const m=new T.MeshStandardMaterial({color:0xffffff,roughness:kind==='sea'?.12:kind==='mud'?.3:.85,side:round?T.FrontSide:T.DoubleSide,...kind==='snow'?{emissive:0xb9c6d8,emissiveIntensity:.14}:{}})
+    const m=new T.MeshStandardMaterial({color:0xffffff,roughness:kind==='sea'?.12:(kind==='mud'||kind==='dung')?.3:.85,side:round?T.FrontSide:T.DoubleSide,...kind==='snow'?{emissive:0xb9c6d8,emissiveIntensity:.14}:{}})
     this.mesh=new T.InstancedMesh(g,m,many)
     this.mesh.name='Bits, '+kind
     this.mesh.frustumCulled=false
@@ -487,14 +506,14 @@ export class Bits {
       at[k]=x+Math.cos(a)*.35;at[k+1]=y+.1*lot();at[k+2]=z+Math.sin(a)*.35
       v[k]=Math.cos(a)*out;v[k+1]=(1.8+4.2*lot()**.8)*power;v[k+2]=Math.sin(a)*out
       spin[k]=lot()*6;spin[k+1]=lot()*6;spin[k+2]=(lot()-.5)*9
-      size[i]=kind==='foam'?.04+.07*lot():kind==='snow'||kind==='mud'?.02+.06*lot()**2:kind==='sea'?.018+.034*lot():kind==='lummur'?.025+.045*lot():kind==='wool'?.05+.05*lot():.04+.05*lot()
+      size[i]=kind==='foam'?.04+.07*lot():kind==='snow'||(kind==='mud'||kind==='dung')?.02+.06*lot()**2:kind==='sea'?.018+.034*lot():kind==='lummur'?.025+.045*lot():kind==='wool'?.05+.05*lot():.04+.05*lot()
       age[i]=0
     }
     this.awake=true
   }
   update(dt:number,ground:(x:number,z:number)=>number) {
     if(!this.awake||!dt)return
-    const {at,v,spin,size,age,kind,many,mesh}=this, drag=kind==='foam'||kind==='wool'||kind==='windman'?2.8:kind==='sea'||kind==='snow'||kind==='mud'?.35:kind==='lummur'?.3:1.7
+    const {at,v,spin,size,age,kind,many,mesh}=this, drag=kind==='foam'||kind==='wool'||kind==='windman'?2.8:kind==='sea'||kind==='snow'||(kind==='mud'||kind==='dung')?.35:kind==='lummur'?.3:1.7
     let moving=false
     for(let i=0;i<many;i++) {
       if(age[i]>30)continue

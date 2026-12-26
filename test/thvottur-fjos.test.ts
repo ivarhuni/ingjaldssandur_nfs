@@ -26,7 +26,7 @@ function visit(pedals?: () => readonly boolean[]) {
 const step = 1 / 30
 
 
-test('whoever only holds the pedal gets everybody clean in two and a half minutes, and no part goes on for longer than a minute', () => {
+test('whoever only holds the pedal gets everybody clean in under two minutes, and no part goes on for longer than forty seconds', () => {
   const { mission, ends, root } = visit(), seconds = Array.from({ length: mission.parts! + 1 }, () => 0)
   assert.equal(mission.parts, 4)
   assert.ok(mission.machine.pieces.every(p => p.root.visible), 'the machine stands whole from the first frame')
@@ -34,8 +34,8 @@ test('whoever only holds the pedal gets everybody clean in two and a half minute
   for (; t < 420 && !ends.length; t += step) { mission.update(step, drive({ throttle: 1 })); seconds[mission.part] += step }
   console.log('seconds a part', seconds.map(s => s.toFixed(1)).join(' '), 'washed', ends[0]?.score)
   assert.equal(ends.length, 1)
-  assert.ok(t > 120 && t < 172, 'it took ' + t)
-  seconds.forEach((s, i) => assert.ok(s < 60, 'part ' + (i + 1) + ' took ' + s))
+  assert.ok(t > 90 && t < 125, 'it took ' + t)
+  seconds.forEach((s, i) => assert.ok(s < 41, 'part ' + (i + 1) + ' took ' + s))
   assert.ok(mission.massey.coat.share() > .94)
   for (const name of ['Dog', 'Snowman', 'Duck', 'Bell', 'Sock']) assert.equal(root.getObjectByName(name), undefined, name)
   mission.dispose()
@@ -70,7 +70,9 @@ test('every part can be begun by itself, and the other seat may sleep', () => {
   }
   const one = time(2, () => [true, false]), two = time(2, () => [true, true])
   console.log('the trailer: the other one asleep', one.toFixed(1), 'both', two.toFixed(1))
-  assert.ok(two < one && one < 90)
+  assert.ok(two < 36 && one < 36)
+  // And two are quicker than one.
+  assert.ok(two < one - .8, 'helping makes no difference: ' + two.toFixed(1) + ' and ' + one.toFixed(1))
 })
 
 test('two workers and their water stay where the stage finds them, and give their memory back', () => {

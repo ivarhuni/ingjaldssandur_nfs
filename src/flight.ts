@@ -16,6 +16,7 @@ import { flightCrash } from './flight-crash'
 import { tidy } from './meadow-tidy'
 import { headlightsOff } from './vehicle-light'
 import { rideGuide } from './way-ride'
+import { farewell } from './closing'
 
 /** The one switch of crashing on purpose: false takes the button and all of it out of the flights. */
 const crashing=true
@@ -70,7 +71,7 @@ export class Flight implements FieldMode {
   get hostIndex(){
     const {voice,play}=this
     if(!voice || play.phase==='intro')return play.hostIndex??0
-    if(play.phase==='outro')return heliCues[voice.index]?.kind==='outro'?0:-1
+    if(play.phase==='outro')return 0
     return voice.index
   }
   get hasFollowingLine(){return this.play.hasFollowingLine}
@@ -102,6 +103,7 @@ export class Flight implements FieldMode {
       this.ctx.end(flightSummary(this.kind),this.score)
     }
   }
+  private parted=false
   advance(){
     if(this.ended)return
     this.play.advance()
@@ -119,6 +121,7 @@ export class Flight implements FieldMode {
       this.stepped=now
       this.voice.step(dt,play,input.throttle)
     }
+    if(play.phase==='outro'&&!this.parted){this.parted=true;farewell(ctx.kit,{id:`host-${this.kind}-outro-1`,line:play.line})}
     this.finish()
     if(this.ended)return
     this.draw(dt)

@@ -172,6 +172,8 @@ export class MissionKit {
     strip.show(this.counted=true)
   }
   private written=false
+  /** The win is in the book, whatever still runs in the picture. */
+  get saved() {return this.written}
   /** The last thing is done, though a closing picture still runs before win(): written down now, so whoever leaves in the middle of that picture has it. */
   won(score?:number) {
     if(this.written)return
@@ -207,6 +209,12 @@ export class MissionKit {
   finish(summary:string,score?:number) {this.still=true;this.win({summary,score,at:this.floor,dissolve:this.dissolve})}
   /** The mission does not draw any more, so the kit does. */
   still=false
+  /** Whose W is where two share one keyboard, for a mission that gives it to the same hero whoever was chosen first. The blanket goes by it too. With pads each has the hero he chose. */
+  wasd?:'aron'|'joi'
+  private first(chosen:'aron'|'joi') {
+    const {wasd}=this, seat=wasd&&this.ctx.wasd?.()
+    return !seat?chosen:seat==='driver'?wasd:wasd==='aron'?'joi':'aron'
+  }
   /** Before the mission's update. Returns the seconds the mission may use. */
   frame(dt:number,input:Drive&{confirm?:boolean}) {
     // With two seats the pedals of a film are let go in the merged drive; each seat still tells of its own.
@@ -219,8 +227,10 @@ export class MissionKit {
     if(!arriving)this.host.frame(dt)
     this.guide.frame(dt,this.playing&&!this.host.busy,this.alone)
     if(this.party?.on) {
-      const own=this.house.pair?this.ctx.heroPedals?.():undefined
-      this.party.frame(dt,own?{aron:own.aron>.45,joi:own.joi>.45}:{throttle:input.throttle>.5,item:!!input.item,confirm:!!input.confirm})
+      const {party}=this, own=this.house.pair?this.ctx.heroPedals?.():undefined, chosen=this.ctx.driverHero?.()??'aron', first=party.lead=this.first(chosen)
+      // The same two keys, and each is whose it was while they worked.
+      const [aron,joi]=own?first===chosen?[own.aron,own.joi]:[own.joi,own.aron]:[0,0]
+      party.frame(dt,own?{aron:aron>.45,joi:joi>.45}:{throttle:input.throttle>.5,item:!!input.item,confirm:!!input.confirm})
     }
     this.dress()
     if(this.still)this.alive?.(dt)

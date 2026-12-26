@@ -38,7 +38,7 @@ export class MeadowWake {
 
   /** What grows at a place, how far beside the road it is and how closely it was cut, 0 where nobody mows. The array is used again by the next call. */
   private at(x: number, z: number) {
-    const { land, origin } = this, edge = land.roadEdge(x, z), bank = land.nearbyRiver(x, z) - (land.streams[0]?.width ?? 5)
+    const { land, origin } = this, edge = land.roadEdge(x, z), bank = land.nearbyBank(x, z)
     if (edge < .5 || bank < 1.2) return
     const height = land.height(x, z), crop = mown(x + origin.x, z + origin.y)
     return { herbs: herbsAt(x + origin.x, z + origin.y, { road: Math.min(14, edge), river: Math.min(7, bank), height, crop: crop ? 1 : 0 }), edge, crop, height }

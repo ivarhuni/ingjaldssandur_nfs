@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { wholeFloats } from './light-formats'
+import { forMap, linkAhead } from './link-ahead'
 import { trodAcross, trodParts, trodTexels } from './meadow-field'
 
 // Where wheels have pressed the grass down. A map that wraps round the valley
@@ -138,6 +139,8 @@ export class Trodden {
     this.count++
     this.foot = this.now
   }
+
+  link(renderer: T.WebGLRenderer) { if (wholeFloats()) forMap(renderer, () => { linkAhead(renderer, this.scene, this.camera) }) }
 
   /** Before a picture: put the waiting marks into the map. The first one links the program too, long before a wheel leaves the road. */
   draw(renderer: T.WebGLRenderer) {

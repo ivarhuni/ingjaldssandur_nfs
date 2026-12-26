@@ -22,7 +22,8 @@ import { words } from './words'
 // Lopapeysan: afi holds the ewe, Aron shears her, Adda Langamma spins the wool,
 // Aron knits it, and in the end he wears it. One key does all of it, and the
 // lens never blinks: it walks up to the window and looks at the evening, and when
-// it turns round again it is in the other room. In the end it goes out there.
+// it turns round again it is in the other room. He has it on, and they leap in it
+// on the meadow before the door.
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z)
 const smooth = (v: number, a = 0, b = 1) => { const u = Math.max(0, Math.min(1, (v - a) / (b - a))); return u * u * (3 - 2 * u) }
@@ -40,7 +41,7 @@ export function glide(at: readonly number[], v: readonly number[], t: number) {
 }
 type Place = 'barn' | 'kitchen' | 'outside'
 /** Seconds the lens takes from one act into the next. */
-const join: Partial<Record<ActId, number>> = { 'white-1': 0, 'away-1': 1.2, 'away-2': 2.6, 'spin-1': 1.2, samples: 2.8, pick: .6, needles: 3.0, knit: .8, still: .6 }
+const join: Partial<Record<ActId, number>> = { 'white-1': 0, 'away-1': 1.2, 'away-2': 2.6, 'spin-1': 1.2, samples: 2.8, pick: .6, needles: 3.0, knit: .8 }
 /** Before the window: from here there is nothing in the picture but its bars and the evening, in both rooms the same. wide, tall: half of what is free between the curtains and above the pots. */
 const window_ = { eye: V(-.75, 1.80, -.30), aim: V(-1.34, 1.74, -2.75), wide: .54, tall: .33 }
 /** A place of the lens on its way: when, where, how far round it looks (0 out of the window, a half turn is back at the house), how steeply, and how wide. */
@@ -88,6 +89,8 @@ class Lopapeysa implements MissionField {
     evening.latest = 95
     const kit = this.kit = missionKit(ctx)
     kit.words(words)
+    // Out of the kitchen onto the meadow in one soft change.
+    kit.wipes('fade')
     ctx.parkMotor?.()
     const rooms = this.rooms = new Rooms(ctx), heroes = makeHeroes('bale')
     plain(heroes.aron.rig, 0xffb41f, [0xff662a, 0xfff3d8, 0x803324, 0xffd543], 0x192239)
@@ -101,7 +104,7 @@ class Lopapeysa implements MissionField {
     this.work.begin(1)
     this.scene(0, 0, 0, false); this.lens(0)
     const at = (x: number, y: number, z: number) => { const p = rooms.world(x, y, z); return () => p }
-    kit.film([{ secs: 6.2, from: { eye: at(2.35, 1.72, 1.95), aim: at(-1.2, 1.36, -2.6), fov: 44 }, to: { eye: at(1.05, 1.58, 2.50), aim: at(.15, .66, -.85), fov: 42 }, ease: 'soft' }], { land: 1.5 })
+    kit.film([{ secs: 4.6, from: { eye: at(2.35, 1.72, 1.95), aim: at(-1.2, 1.36, -2.6), fov: 44 }, to: { eye: at(1.05, 1.58, 2.50), aim: at(.15, .66, -.85), fov: 42 }, ease: 'soft' }], { land: 1.3 })
   }
 
   // ---------- parts ----------
@@ -122,7 +125,7 @@ class Lopapeysa implements MissionField {
   /** Which place the lens is in now. */
   private get here(): Place {
     const { at, t } = this.work
-    return at < 8 || at === 8 && t < swapAt.kitchen ? 'barn' : at < 18 || at === 18 && t < swapAt.outside ? 'kitchen' : 'outside'
+    return this.phase === 'done' ? 'outside' : at < 8 || at === 8 && t < swapAt.kitchen ? 'barn' : 'kitchen'
   }
   private enter(place: Place) {
     const { rooms, barn, kitchen } = this, out = place === 'outside'
@@ -154,6 +157,8 @@ class Lopapeysa implements MissionField {
     this.scene(dt, step, steer, pair && both[1])
     this.lens(dt)
     this.hear(dt, playing)
+    // He has it on: his arms come through, and that is only to be looked at.
+    if (!kit.saved && work.share('dress') === 1) { kit.won(); keepSweater({ yoke: work.yoke }) }
     if (work.finished && this.phase !== 'done') this.win()
     // The frame of the mission has two heroes of its own for its end.
     if (kit.beat > 0) { this.aron.root.visible = this.afi.root.visible = false; this.dressGuest() }
@@ -170,7 +175,7 @@ class Lopapeysa implements MissionField {
     }
     if (act.id === 'pick' && t > .25) this.once('lp-yoke')
     if (act.id === 'needles' && this.act === 'pick') keepSweater({ chosen: work.yoke })
-    if (act.id === 'still' && t > .5) this.once('lp-end')
+    if (act.id === 'sleeves' && t > .1) this.once('lp-end')
     if (sign) kit.guide.step(act.part + sign, { key: 'throttle', press: sign === 'take' ? 'tap' : 'hold', waited: sign === 'again', after: [99, 999] })
     else kit.guide.clear()
     if (this.phase === 'drive') kit.steps(work.part - 1, this.parts)
@@ -205,20 +210,12 @@ class Lopapeysa implements MissionField {
     last.fov = kitchen.lens(work, last.eye, last.aim)
     this.along([stop(0, from), [1.35, over, see, -.02, 30], this.window_(swapAt.kitchen), [2.6, over, see, -.02, 30], stop(work.act.secs, last)], t, goal)
   }
-  /** To the window, out of it, over the meadow and round, until the lens sees the door. */
-  private out(t: number) {
-    const { from, goal, work } = this, last = { eye: this.lastEye, aim: this.lastAim, fov: 0 }, over = V(-.35, 1.74, .85)
-    last.fov = this.end(last.eye, last.aim)
-    this.along([stop(0, from), [1.35, over, turn(over, window_.aim), -.02, 32], this.window_(2.05), [3.4, V(-1.02, 1.88, -2.80), .04, -.06, 38], [5.0, V(-.9, 1.70, -5.4), Math.PI * .46, -.10, 38], stop(work.act.secs, last)], t, goal)
-  }
   private along(way: readonly Stop[], t: number, out: { eye: T.Vector3; aim: T.Vector3; fov: number }) {
     const at = way.map(s => s[0]), go = (v: (s: Stop) => number) => glide(at, way.map(v), t), yaw = go(s => s[2])
     out.eye.set(go(s => s[1].x), go(s => s[1].y), go(s => s[1].z))
     out.aim.set(Math.sin(yaw), go(s => s[3]), -Math.cos(yaw)).multiplyScalar(4).add(out.eye)
     out.fov = go(s => s[4])
   }
-  private readonly lastEye = V()
-  private readonly lastAim = V()
   private settle() {
     const { goal, here, barn, kitchen, work } = this
     goal.fov = here === 'barn' ? barn.lens(work, goal.eye, goal.aim) : here === 'kitchen' ? kitchen.lens(work, goal.eye, goal.aim) : this.end(goal.eye, goal.aim)
@@ -236,7 +233,7 @@ class Lopapeysa implements MissionField {
     }
     this.blend += dt
     let u = this.secs ? smooth(this.blend, 0, this.secs) : 1
-    if (id === 'kitchen' || id === 'outside') { this.kit.filming(); if (id === 'kitchen') this.toKitchen(t); else this.out(t); u = 1 }
+    if (id === 'kitchen') { this.kit.filming(); this.toKitchen(t); u = 1 }
     else if (id === 'dressing') {
       // Up to the pattern on the wall, and down again to the sweater that has it. Meanwhile they have stood up.
       this.kit.filming()
@@ -252,7 +249,7 @@ class Lopapeysa implements MissionField {
     shadeNext(here === 'outside' ? 14 : 5)
     ctx.draw(this.outEye, this.outAim, this.fov, dt)
   }
-  /** The last picture: wide, and still. */
+  /** Before the door, where they leap: wide, and still. */
   private end(eye: T.Vector3, aim: T.Vector3) { eye.set(.55, 1.30, -8.1); aim.set(1.28, .74, -3.1); return 33 }
 
   // ---------- sound ----------
@@ -269,10 +266,11 @@ class Lopapeysa implements MissionField {
   private win() {
     const { rooms, work, kit } = this, at = rooms.world(1.0, 0, -7.4, V()), to = rooms.world(1.0, 0, -8.4, V())
     this.phase = 'done'
+    // The house is shut and the meadow is there before anybody looks for room on it.
+    this.scene(0, 0, 0, false)
     this.sound?.frame(0, { clip: 0, wool: 0, wheel: 0 })
-    keepSweater({ yoke: work.yoke })
     const stood = (x: number, z: number) => { const p = rooms.world(x, 0, z, V()); return { x: p.x, y: p.y, z: p.z } }
-    kit.win({ summary: tr('The sweater is ready!', 'Peysan er tilbúin!'), at: { x: at.x, z: at.z, yaw: Math.atan2(to.x - at.x, -(to.z - at.z)) }, from: { aron: stood(step.x, step.z), joi: stood(behind.x, behind.z) }, who: ['arelia'] })
+    kit.win({ dissolve: true, summary: tr('The sweater is ready!', 'Peysan er tilbúin!'), at: { x: at.x, z: at.z, yaw: Math.atan2(to.x - at.x, -(to.z - at.z)) }, from: { aron: stood(step.x, step.z), joi: stood(behind.x, behind.z) }, who: ['arelia'] })
   }
   /** The Aron of the frame wears it as well. */
   private dressGuest() {

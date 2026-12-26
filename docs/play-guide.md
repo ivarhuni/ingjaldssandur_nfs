@@ -299,7 +299,7 @@ Every circuit except Flugvöllur runs on gravel, as does the descent on 624. The
 | --- | --- |
 | ![The red CX-30 with a rear wing and underglow on wet sand](images/drift-shower/beach.jpg) | ![Red Massey with steel window frames and open sides](images/squall/heritage.jpg) |
 
-Open **Hlaða · Garage** to see the **16 vehicles** in the barn. Each keeps its own setup. **Street** is balanced, **Rally** favours grip and **Turbo** trades grip for power and speed. Change **Paint**, **Livery** and **Underglow** on the main panel. Drag the vehicle or use Q and E to rotate it.
+Open **Hlaða · Garage** to see the **16 vehicles** in the barn. Each keeps its own setup. **Street** is balanced, **Rally** favours grip and **Turbo** trades grip for power and speed. Change **Paint**, **Livery** and **Underglow** on the main panel. The CX-30 can also wear the **Lightning** of the title picture. It is off until you press it. Drag the vehicle or use Q and E to rotate it.
 
 | Driver | Starting vehicle | Factory look in the game |
 | --- | --- | --- |
@@ -382,7 +382,12 @@ npm start
 | `npm run check:warmup` | Line up every long circuit on High, drive both laps past each set-piece and fail on a shader program linked or first used after the countdown starts. Run it after adding a set-piece kind, material or effect. |
 | `npm run check:load-focus` | Blur and hide the window while a race loads, then check that the race opens paused and a hidden window stays silent |
 | `node scripts/check-menu-flow.mjs` | Play the title car's drive-in unseeded and check that the one menu world behind every screen survives a screen change. The `menu` CI step. |
-| `node scripts/check-settings-flow.mjs` | Open Settings over the menu world and change a value where it stands. The `settings` CI step. |
+| `node scripts/check-settings-flow.mjs` | Open Settings from the title over the menu world, change a value where it stands and go back. The `settings` CI step. |
+| `node scripts/check-shore.mjs --pages` | Settings and pause without the game and without the GPU: every page in eight window sizes and both languages, every row once in hand, long pages to their last line. Fails on words that are cut off, lie on each other or on the sea, are under 14 px or too pale. |
+| `node scripts/check-shore.mjs` | Walk through Settings and all that is under it, a race and its pause in the real game with keys and mouse, then open the old pages with `?shore=0`. `--cpu` does it without the GPU. The `shore` CI step. |
+| `node scripts/shore-stills.mjs` and `node scripts/shore-film-capture.mjs` | Pictures and films of Settings and pause with the real game on the sea, from the last `npx vite build` (`--size=900x560`, `--en`, `--only=pause`; `--only=join` films the way from the title to the next grid and back). The films need ffmpeg. |
+| `node scripts/bake-shore.mjs` | Draw the land behind Settings and pause once and keep its picture and its coastline. Run it after a change to `scripts/shore-land.ts`. |
+| `node scripts/bench-shore-menu.mjs` | The same race and pause with the old and the new menu in turns: time to a picture, time in the game's own code, and the pictures the browser keeps for the page. |
 | `npm run check:duel` and `npm run check:portable` | Complete two human turns through the menus in Chrome |
 | `node scripts/check-results.mjs --portable` | Test held and rapidly tapped controller buttons across cup, Drift, Karmageddon and driver handoff results. |
 | `node scripts/check-drivers.mjs --portable` | Check first-drive selection, cancellation, cover art, custom lettering, bike tuning, retry and re-entry offline |

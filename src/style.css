@@ -73,8 +73,8 @@ button i {display:inline-flex;align-items:center;justify-content:center;font-sty
 footer {bottom:4.65vh;gap:1.5em;text-shadow:0 1px 8px #001126cc}
 .hints {gap:1.45em;font-size:.91rem;color:#c9d7e0}
 .hints>span {gap:.53em}
-.hints kbd {text-align:center;border:1px solid #c7d7e09c;border-radius:4px;padding:.28em .58em;min-width:1.9em;white-space:nowrap;
-  font:700 .9em/1 var(--body);letter-spacing:.045em;text-transform:uppercase;color:#f2fcff;background:#14223165}
+/* The key and then the word, as on the land beside the sea (src/shore/shore.css): no box round it. */
+.hints kbd {white-space:nowrap;font:700 1em/1.25 var(--body);color:#f4fafc}
 .loadout {font:700 1.1rem var(--display);letter-spacing:.045em}
 .loadout button {gap:.52em;text-transform:uppercase;letter-spacing:inherit}
 .loadout button svg {color:var(--hot);width:1.22em;height:1.22em}
@@ -308,3 +308,6 @@ footer {bottom:4.65vh;gap:1.5em;text-shadow:0 1px 8px #001126cc}
 .room-exit h2 {font-size:clamp(2rem,min(7vw,9vh),6rem)}
 .room-exit p {margin-top:.8em;line-height:1.35}
 .room-exit .menu {width:min(80vw,26em)}
+
+/* While one drives, a pointer that lies still leaves the picture (pointer-rest.ts). */
+body.pointer-rests:is([data-screen="race"],[data-screen="field"]) * {cursor:none !important}

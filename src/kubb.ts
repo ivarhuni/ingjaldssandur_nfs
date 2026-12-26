@@ -1,5 +1,6 @@
 import type { FieldContext, FieldMode } from './field'
 import { GlassPlate, GlassStrip, PairKey } from './glass'
+import { farewell } from './closing'
 import { tr } from './i18n'
 import { KubbMatch, kubbTeams } from './kubb-match'
 import { KubbWorld } from './kubb-world'
@@ -14,13 +15,13 @@ export const kubbReward=()=>tr('Wooden crown','Trékórónan')
 
 const crown='<svg aria-hidden="true" viewBox="0 0 40 32"><path fill="currentColor" d="M3 7l9 8 8-13 8 13 9-8-4 17H7zM7 26h26v4H7z"/><path d="m20 11 3 5-3 4-3-4z" fill="#192434"/></svg>'
 
-// Only the rival captain speaks: before the first match and after each.
+export const crowned=()=>tr('You won! Does the crown fit Grandpa?','Þið unnuð! Passar kórónan á afa?')
+// Only the rival captain speaks: before the first match and after each. The last word goes on over the leap.
 export function line(m:KubbMatch) {
   if(m.phase==='intro')return tr('Jói and Aron, knock down our four blocks. Then it’s the king’s turn!',
     'Jói og Aron, fellið kubbana okkar fjóra. Svo er það kóngurinn!')
   if(m.phase!=='outro')return ''
-  if(m.complete)return tr('You won! Does the crown fit Grandpa?',
-    'Þið unnuð! Passar kórónan á afa?')
+  if(m.complete)return ''
   return m.round===0?
     tr('You beat us! Gummi is up next.', 'Þið unnuð okkur! Nú er það Gummi.'):
     tr('You’re in the final! Guðni is waiting.', 'Þið eruð í úrslitum! Guðni bíður.')
@@ -63,7 +64,8 @@ export class Kubb implements FieldMode {
   readonly match:KubbMatch
   private readonly world
   private readonly hud
-  private readonly clock=new VisitClock(4.4)
+  // Between two matches the captain has her two seconds; then the blocks stand up again.
+  private readonly clock=new VisitClock(2.4)
   private ended=false
   constructor(private readonly ctx:FieldContext,resume:boolean,_confirm?:()=>string) {
     this.match=new KubbMatch(resume)
@@ -99,6 +101,12 @@ export class Kubb implements FieldMode {
         if(this.phase==='done')return
       }
       match.update(dt,input,this.ctx.pedals?.())
+      if(match.crowned&&!kit?.saved) {
+        // The king has just gone down. That is seen until the stick lies still, and no longer.
+        this.clock.ending=.1
+        kit?.won(match.score)
+        farewell(kit,{id:'host-kubb-outro-3',line:{speaker:match.team.captain,text:crowned()}})
+      }
       mine=input.throttle>.32||!!input.item||!!this.ctx.pedals?.()?.some(Boolean)
     }
     this.draw(dt,mine,away)

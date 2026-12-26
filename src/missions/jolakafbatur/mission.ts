@@ -22,6 +22,7 @@ import { skyFov, type Part } from './part'
 import { keepTrip, readTrip } from './trip'
 import { lines } from './words'
 import { storyVoiceClips } from '../../story-voices'
+import { closing } from '../../closing'
 
 // The Christmas submarine. Four steps, one after the other: wrap the presents
 // at home, over the heath, under the ice, and to the door. Held W does all of
@@ -153,13 +154,14 @@ export class Jolakafbatur implements MissionField {
       else step.arrive?.(u,this.eye,this.aim)
       if(out?step.leave:step.arrive)fov+=(skyFov-fov)*(out?k:1-k)
     } else if(this.ended) {
-      this.ended+=d
-      if(this.ended>1.5&&!this.greeted) {this.greeted=true;this.tell('sub-xmas-end')}
-      if(this.ended>5.2&&!this.won)this.finish()
+      // By the clock on the wall: the words and the music go by it too.
+      this.ended+=dt
+      if(this.ended>.3&&!this.greeted) {this.greeted=true;this.tell('sub-xmas-end')}
+      if(this.ended>closing&&!this.won)this.finish()
     } else if(step.done) {
       this.answer()
       if(this.part<this.steps.length)this.travel={t:0,up:rise(this.part)}
-      else {this.ended=.001;this.phase='outro'}
+      else {this.ended=.001;this.phase='outro';this.kit.won();keepTrip({part:1,given:true})}
     }
     if((playing||travel)&&this.phase==='drive')kit.steps(travel&&travel.t<up?this.part:this.part-1,this.parts,{title:tr('The submarine','Jólakafbáturinn')})
     if(this.alive)this.alive.visible=false
@@ -189,7 +191,7 @@ export class Jolakafbatur implements MissionField {
     else this.kit.guide.clear()
   }
   private finish() {
-    this.won=true;keepTrip({part:1,given:true})
+    this.won=true
     this.kit.win({summary:tr('The presents have arrived.','Pakkarnir eru komnir.'),who:[],...this.door.over()})
   }
   dispose() {this.fjord.dispose();this.heath.dispose();this.places.dispose()}

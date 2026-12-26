@@ -115,6 +115,11 @@ export class Multisample {
 
   get samples() { return this.actual }
 
+  /** Hands the passes to the driver before the first picture. */
+  link(requested:0|2|4|8,stencil:boolean) {
+    if(this.bind(requested,activeGraphics().shader==='high',stencil)) this.picture!.link(this.renderer)
+    this.renderer.setRenderTarget(null)
+  }
   /** What the next pictures will be asked for: whatever is drawn before the first of them can already match it.
    *  A drawing that stays for them keeps the samples its driver has really given it. */
   expect(requested:number) {

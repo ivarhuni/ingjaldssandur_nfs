@@ -35,6 +35,24 @@ test('the card that was played last is there after a new start, whichever kind i
   assert.equal(new ValleyJournal(atlasIds,()=>({getItem:()=>'{"last":"six","card":7}',setItem:()=>{}})).card,undefined)
 })
 
+test('a stamp that found no room is written when the card comes or with the next word, and its reward is given once',()=>{
+  for(const again of [(j:ValleyJournal)=>j.retry(),(j:ValleyJournal)=>j.finish('fishing'),(j:ValleyJournal)=>j.played('atlas-quad')]) {
+    let slot:string|null=null, full=true, writes=0, rewards=0
+    const store={getItem:()=>slot,setItem:(_:string,data:string)=>{writes++;if(full)throw new DOMException('full','QuotaExceededError');slot=data}}
+    const trip=new ValleyJournal(atlasIds,()=>store,()=>{rewards++})
+    trip.finish('fishing')
+    assert.equal(slot,null)
+    full=false
+    again(trip)
+    assert.deepEqual(new ValleyJournal(atlasIds,()=>store).stamps(0),['fishing'])
+    assert.equal(rewards,1)
+    const after=writes
+    trip.retry()
+    trip.finish('fishing')
+    assert.equal(writes,after,'what is written is not written again')
+  }
+})
+
 test('broken, foreign or disabled saves never prevent a family from playing',()=>{
   for(const raw of ['{','null',JSON.stringify({last:'bogus',records:{year:1,birds:-1,quad:'yes',outside:1}})]) {
     const trip=new ValleyJournal(atlasIds,()=>({getItem:()=>raw,setItem:()=>{}}))

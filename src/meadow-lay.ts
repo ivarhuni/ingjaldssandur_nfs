@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { drain, type Steps } from './steps'
 
 // How tufts and tussocks lie on the ground: a tile that repeats every
 // twenty-four metres. Its four channels are
@@ -26,7 +27,9 @@ function scatter(cells: number, seed: number) {
 }
 
 let print: Uint8Array<ArrayBuffer> | undefined
-export function layPrint() {
+export const layPrint = () => print ?? drain(laySteps())
+/** The same a few rows at a time, for a menu that is on the screen. */
+export function* laySteps(): Steps<Uint8Array<ArrayBuffer>> {
   if (print) return print
   const n = layTexels, data = new Uint8Array(4 * n * n)
   // Tussocks a good metre apart, tufts a hand's breadth or two.
@@ -38,7 +41,9 @@ export function layPrint() {
       each(u - (one.x + a - (a + cells) % cells), v - (one.y + b - (b + cells) % cells), one)
     }
   }
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+  for (let y = 0; y < n; y++) {
+    if (y % 4 === 3) yield
+    for (let x = 0; x < n; x++) {
     let rise = 0, rx = 0, ry = 0
     near(big, mounds, (x + .5) / n * big, (y + .5) / n * big, (dx, dy, { size }) => {
       const r = .50 + .26 * size, d = Math.hypot(dx, dy) / r
@@ -57,6 +62,7 @@ export function layPrint() {
     data[k + 1] = byte(.72 * tx + .75 * rx)
     data[k + 2] = byte(.72 * ty + .75 * ry)
     data[k + 3] = Math.floor(id * 256)
+    }
   }
   return print = data
 }

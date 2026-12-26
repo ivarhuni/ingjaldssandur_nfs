@@ -1,3 +1,4 @@
+import { aheadSteps } from './ahead'
 import * as T from 'three'
 import { BodyMesh, type P } from './body-mesh'
 import { dressed, moving, type Mover } from './coach-parts'
@@ -22,7 +23,7 @@ interface Places { head: T.Vector3Tuple, pivot: T.Vector3Tuple }
 export interface SurturKit { paint: T.MeshPhysicalMaterial, wheels: { front: SurturWheel, rear: SurturWheel }, mover: Mover, coach: Coach, shake: T.Vector4 }
 
 export function* surturKit(coach: Coach, tune: Tune): Steps<SurturKit> {
-  yield* grainSteps()
+  yield* aheadSteps('prints', grainSteps(), 'grain of the paint')
   yield
   const tint = new T.Color(tune.paint), accent = new T.Color(tune.accent), colour = new T.Color()
   const coat = new T.MeshPhysicalMaterial({ name: 'Bodywork', color: tune.paint, side: T.DoubleSide,

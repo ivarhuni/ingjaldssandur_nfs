@@ -35,8 +35,8 @@ export { roadMachineIcon, roadworksResult } from './roadworks-card'
 const first = slideSite.station - slideMiddle
 /** How the site lies when a step begins. */
 const lies: readonly Stage[] = [0, 0, 2, 3, 5]
-/** Metres a second of the car that opens the road, where it comes from and where it stops. */
-const strolls = 5.2, comes = 66, goes = 15
+/** Metres a second of the car that opens the road under a held key, where it comes from and where it stops; and the seconds it is seen to have come before they leap. */
+const drives = 9, comes = 66, goes = 15, stays = .9
 
 const jobs = [
   () => tr('Dig the slide off the road', 'Mokið skriðunni af veginum'), () => tr('Tip the load off the lorry', 'Sturtið af vörubílnum'),
@@ -74,8 +74,8 @@ export class Roadworks implements FieldMode {
   private signed = 0
   private readonly car
   private readonly end: Sight
-  /** Seconds since the last machine was done, and where the car is, metres along the site. */
-  private over = -1; private u = comes; private pace = 0
+  /** Seconds since the last machine was done, where the car is, metres along the site, how fast it goes, and the seconds since it came. */
+  private over = -1; private u = comes; private pace = 0; private come = 0
   /** Machines that are done go on by themselves, out of the way: metres they have gone. */
   private leaves = 0; private moves = 0
   private readonly diesel = cars.find(c => c.id === 'massey-max')
@@ -92,7 +92,7 @@ export class Roadworks implements FieldMode {
     this.key = new OneKey(ctx)
     const works = this.works = new Works(ctx, kit)
     works.lay(0)
-    this.haul = new Haul(works.site, ctx.track, works.rocks, { from: first + 8.7, to: tipAt.station - 4.2, beside: 3.3, lane: 1.2, turn: tipAt.lateral - 1.2, ahead: true }, works.tip)
+    this.haul = new Haul(works.site, ctx.track, works.rocks, { from: first + 8.7, to: tipAt.station - 4.2, beside: 3.3, lane: 1.2, turn: tipAt.lateral - 1.2, ahead: true, fast: 4.8 }, works.tip)
     this.dig = new DigStep(works, this.haul)
     this.tip = new TipStep(works, this.haul)
     this.pipe = new PipeStep(works, this.dig.dig.digger)
@@ -116,7 +116,7 @@ export class Roadworks implements FieldMode {
     this.dial = rideGuide(ctx, 'tractor', false)
     this.dial.show(false)
     const y = works.at(24, roadAcross, this.at).y
-    this.end = { eye: works.at(-6.5, 8.6, undefined, 0), aim: works.at(25, 14.2, undefined, 0).setY(y - .2), fov: 44, travel: 4, round: works.at(1, -6, undefined, 5) }
+    this.end = { eye: works.at(-6.5, 8.6, undefined, 0), aim: works.at(25, 14.2, undefined, 0).setY(y - .2), fov: 44, travel: 3, round: works.at(1, -6, undefined, 5) }
     this.end.eye.y = Math.max(y + 3, works.site.height(this.end.eye.x, this.end.eye.z) + 2)
     this.lens = new CalmLens(this.dig.sight, (x, z) => works.site.height(x, z))
     const begun = resume && saved.active ? saved.step : 0
@@ -139,7 +139,7 @@ export class Roadworks implements FieldMode {
     play.step = step
     if (anew) {
       this.signed = step
-      this.over = -1; this.phase = 'drive'; play.phase = 'drive'; this.u = comes; this.pace = 0
+      this.over = -1; this.phase = 'drive'; play.phase = 'drive'; this.u = comes; this.pace = this.come = 0
       play.mode = step ? 'drive' : 'open'
       works.lay(lies[step])
       pipe.away(step < 2)
@@ -186,18 +186,20 @@ export class Roadworks implements FieldMode {
   advance() {}
   update(dt: number, input: Drive) {
     const { kit, key, works, haul, play, steps } = this, playing = kit.playing && this.phase === 'drive', step = steps[play.step], busy = playing && this.over < 0
+    // The last machine has gone, and the family's own car has the key: once it is in the picture, for whoever still holds on from the rolling.
+    const rides = playing && this.over >= .4 && !this.come && this.lens.sight === this.end && this.lens.there > .85
     if (busy) this.time += dt
     // What the second one does: beside the first, or instead of them.
     const helps = key.pair && step.helps, theirs = helps && !step.together
     // Their turn has come: their key is shown.
     if (theirs && !this.helped) key.begin()
     this.helped = theirs
-    key.update(dt, input.throttle > .3, busy && step.wanted && !theirs, busy && helps)
+    key.update(dt, input.throttle > .3, rides || busy && step.wanted && !theirs, rides && key.pair || busy && helps)
     // No sign over a place that only goes by, and no dial before the machine is seen.
-    const seen = this.lens.there > .85
-    if (seen && !this.saw && this.signed !== play.step) { this.signed = play.step; key.begin() }
+    const seen = this.lens.there > .85, turn = this.over < 0 ? play.step : steps.length
+    if (seen && !this.saw && this.signed !== turn) { this.signed = turn; key.begin() }
     this.saw = seen
-    if (!playing || !seen) key.hide()
+    if (!playing || !seen || this.over >= 0 && this.lens.sight !== this.end) key.hide()
     const pace = theirs ? key.mate : key.pace
     if (this.over < 0) step.update(playing ? dt : 0, { pace, mate: key.mate, steer: playing ? input.steer : 0, pair: key.pair, there: this.lens.sight === step.sight && this.lens.there === 1 })
     if (play.step === 1) this.dig.fold(playing ? dt : 0)
@@ -207,17 +209,17 @@ export class Roadworks implements FieldMode {
       this.way.show(playing && haul.state === 'goes')
       this.way.update(dt, { x: root.position.x, z: root.position.z, yaw: heading, speed: Math.abs(speed) })
     }
-    this.ride.speed = Math.abs(step.speed)
-    this.dial.update(dt, this.ride, undefined, busy && seen && (play.step === 1 || play.step > 2))
+    this.ride.speed = this.over < 0 ? Math.abs(step.speed) : this.pace
+    this.dial.update(dt, this.ride, undefined, seen && (rides || busy && (play.step === 1 || play.step > 2)))
     // Those that are done go on along the road and off it.
     if (play.step === 3) this.leaves = this.pipe.leave(dt, this.leaves)
     if (play.step === 4) this.moves = this.gravel.leave(dt, this.moves)
     if (this.over >= 0) this.roll.leave(dt)
     works.update(dt)
     if (busy && step.done) this.next()
-    if (this.over >= 0) this.open(dt)
+    if (this.over >= 0) this.open(dt, rides)
     // Not before the roller is out of the picture.
-    if (this.over > 2.6) this.lens.go(this.end)
+    if (this.over > 1.2) this.lens.go(this.end)
     else if (this.over < 0) this.lens.go(steps[play.step].sight)
     this.lens.update(dt)
     // The empty lorry goes when nobody sees it any more.
@@ -231,24 +233,32 @@ export class Roadworks implements FieldMode {
     const { play, ctx } = this
     // Two soft notes: that is done.
     ctx.chime?.(440); this.note = .17
-    if (play.step === roadSteps.length - 1) { this.over = 0; return }
+    if (play.step === roadSteps.length - 1) {
+      this.over = 0
+      this.key.begin()
+      // The road is mended. The win is written before the place is cleared: they may leave while they drive over it.
+      this.kit.won()
+      saveRoadworks({ completed: true, active: false, step: 0 })
+      return
+    }
     this.keep(play.step + 1)
     if (play.step === 1) this.way?.show(false)
     this.enter(play.step + 1)
   }
   private keep(step: number) { saveRoadworks({ completed: readRoadworks().completed, active: true, step }) }
-  /** The road is open: the family's car comes over the new stretch, and Gummi lifts a hand. */
-  private open(dt: number) {
-    const was = this.over
+  /** The road is open: the child drives the family's car over the new stretch, either of two does, and Gummi lifts a hand. */
+  private open(dt: number, rides: boolean) {
+    const was = this.over, { key, ctx } = this
     this.over += dt
-    if (was < 2.3 && this.over >= 2.3) this.kit.say('roadworks-open')
-    // Over the new stretch, and softly to a stop on it.
-    this.pace = Math.min(strolls * clamp(this.over - .8), Math.sqrt(2 * 1.5 * Math.max(0, this.u - goes)))
+    if (was < .5 && this.over >= .5) this.kit.say('roadworks-open')
+    // The key is its pedal. Let go, it rolls to rest; and at the end of the new stretch it stops by itself.
+    const hold = rides ? drives * Math.max(key.pace, ctx.pedals?.()?.[1] ? key.mate : 0) : 0
+    this.pace = Math.min(this.pace + Math.max(-1.8 * dt, Math.min(3.2 * dt, hold - this.pace)), Math.sqrt(2 * 3.4 * Math.max(0, this.u - goes)))
     this.u -= this.pace * dt
-    if (this.phase === 'done') return
-    if (this.over < 5 || this.pace > .3) return
+    if (this.phase === 'done' || this.u > goes + .05) return
+    this.come += dt
+    if (this.come < stays) return
     this.phase = 'done'; this.play.phase = 'done'; this.play.mode = 'finale'
-    saveRoadworks({ completed: true, active: false, step: 0 })
     // They stand on the old road, and between them one sees the car and the whole of the new one. Gummi and Mummi stand there already.
     const at = this.works.at(1.2, roadAcross - 1.2, new T.Vector3()), party = this.ctx.root.getObjectByName('Celebration')
     if (party) this.works.above(party)
@@ -274,7 +284,7 @@ export class Roadworks implements FieldMode {
   private noise(dt: number, pace: number) {
     const { ctx, play, works } = this, step = this.steps[play.step], { speed = 0, tracked = false, stone = 0, gravel = 0 } = { speed: Math.abs(step.speed), ...step.sound }, quiet = this.over >= 0
     if (this.note > 0 && (this.note -= dt) <= 0) ctx.chime?.(587.33)
-    if (quiet) ctx.motor?.(dt, this.pace, .2, false, 0, false)
+    if (quiet) ctx.motor?.(dt, this.pace, .2 + .5 * this.key.pace, false, 0, false)
     else ctx.motor?.(dt, speed, Math.max(.2, step.power * Math.max(pace, .2)), false, 0, false, this.diesel, this.dieselTune)
     ctx.works?.()?.update(dt, { speed: quiet ? 0 : speed, tracked, whine: 0, stone: quiet ? 0 : stone, gravel: quiet ? clamp(works.flow) : gravel, hum: 0 })
   }

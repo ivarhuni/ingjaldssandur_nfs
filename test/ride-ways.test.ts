@@ -19,6 +19,7 @@ import { makeScenery } from '../src/scenery'
 import { Shrubs } from '../src/shrubs'
 import { terrainFor } from '../src/terrain-height'
 import { trailRoutes } from '../src/trailride-drive'
+import { grazers, watch, Way } from '../src/trailride-met'
 
 // The yellow line of these visits never leads a child who only holds the
 // pedal into something: a pole, a fence, a bale, a house, a tree, an old wall.
@@ -87,6 +88,11 @@ test('nothing stands within reach of the way of the quad and the six-wheeler', (
   const things = valley('day', false)
   assert.ok(things.length > 500)
   for (const kind of ['quad', 'six'] as const) assert.deepEqual(met(things, trailRoutes[kind].path, 3), [], kind)
+  // Nor where the horses graze, where the dog sits, and where the two gates stand with their fences.
+  const way = new Way(trailRoutes.six), beside = (s: number, a: number, b = a + .5) => [way.at(s, a), way.at(s, b)]
+  for (const { at, off } of grazers) assert.deepEqual(met(things, beside(at, off), 1.2), [], 'a horse at ' + at)
+  assert.deepEqual(met(things, beside(way.long - 4, 4.6), .7), [], 'the dog')
+  assert.deepEqual(met(things, [way.beyond(watch.past, watch.off), way.beyond(watch.past, watch.off + .4)], .8), [], 'the dog')
 })
 test('nothing stands within reach of the way of the sled and the Christmas car', () => {
   const things = valley('aurora', true)

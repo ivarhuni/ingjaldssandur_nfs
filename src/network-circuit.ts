@@ -3,7 +3,7 @@ import { directCamera, landingLift, makeLens, makeRide, rideAt } from './set-pie
 import { PieceThumps } from './set-piece-cues'
 import { stuntCourse } from './stunt-course'
 import { MathUtils, Matrix4, Mesh, type Object3D, PerspectiveCamera, Vector3 } from 'three'
-import { cars, hasTallCab, makeTune } from './cars'
+import { cars, hasBolt, hasTallCab, makeTune } from './cars'
 import { CameraTrauma } from './camera-trauma'
 import { ContactOnset, LandingOnset, impacts, type ImpactCause } from './impact-events'
 import { Chase } from './chase'
@@ -116,7 +116,10 @@ export class NetworkCircuit implements FieldMode {
     const view=this.view=new CircuitPlayback(ctx.track,selected,link.slot,assisted[link.slot],handicaps)
     this.following=link.slot
     this.models=view.racers.map(({car},i)=>{
-      const vehicle=withLanPlate(link,view.order[i],car.id,()=>makeVehicle(car,makeTune(car)))
+      // Every car of the room is as it left the factory. Only the lightning comes along, on one's own car and one's own screen.
+      const tune=makeTune(car)
+      if(view.order[i]===link.slot && hasBolt(car))tune.bolt=ctx.tune(car).bolt
+      const vehicle=withLanPlate(link,view.order[i],car.id,()=>makeVehicle(car,tune))
       if(view.order[i]===link.slot)dressSagaCar(car,vehicle)
       if(ctx.prepareVehicle) ctx.prepareVehicle(vehicle)
       else {

@@ -55,10 +55,7 @@ export function shepherdWorld(ctx: FieldContext, play: ShepherdPlay, tune: Tune,
   const land = terrainFor(ctx.track), { flock, run } = play, { ground } = ctx, root = new T.Group()
   root.name = 'Göngur og réttir'
   ctx.root.add(root)
-  const water = (x: number, z: number) => {
-    if (!land.wet(x, z)) return
-    return land.river(x, z).y + .04
-  }
+  const water = land.waterAt
   // ---- animals
   const trail = herdTrail(ctx, flock, water)
   const setting = { ground, light: ctx.light, winter: ctx.winter, water, heard: (news: News, s: Sheep) => { if (news.what === 'splash') trail.entered(s); heard(news, s) } }, sheep = new FlockBody(flock, setting), dog = new DogBody(play.dog, setting)

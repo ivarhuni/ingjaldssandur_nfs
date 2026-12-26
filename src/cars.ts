@@ -26,6 +26,8 @@ export const cars: Car[] = [
 export function isTractor(car: Pick<Car,'id'>) { return car.id.startsWith('massey') }
 // Tall roof clearance is visual. The recovery truck uses road-car parts and handling.
 export function hasTallCab(car: Car) { return car.id==='toggi' || isTractor(car) }
+/** Whoever can wear the lightning of the title picture (src/bolt-livery.ts). */
+export const hasBolt = (car: Pick<Car,'id'>) => car.id === 'cx30'
 export function makeTune(car: Car): Tune {
-  return { ...readParts(car), paint: car.paint, accent: car.accent, wing: true, neon: true, kit: 'street' }
+  return { ...readParts(car), paint: car.paint, accent: car.accent, wing: true, neon: true, kit: 'street', ...hasBolt(car) && { bolt: false } }
 }

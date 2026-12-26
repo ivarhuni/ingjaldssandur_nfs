@@ -48,13 +48,14 @@ export function split(source: T.BufferGeometry, wash = true) {
 /** Where they stand in a valley of plain boxes (Low), which has no house by that name: place, turn, and half of its width and depth. */
 const plain: Readonly<Record<string, readonly [number, number, number, number, number, number]>> = {
   'Farms · brekka': [-7.43, 41.52, -18.35, .129, 4.6, 7.9], 'Farms · brekka-garage': [17.73, 39.42, -27.73, .230, 0, 0],
+  'Farms · brekka-sheepFront': [32.003, 39.416, -34.546, 1.8012, 4.9, 12.4],
 }
 /** Every box, pane and gutter of a plain house that stands there goes, and comes back with the call it returns. */
-function aside(world: T.Object3D, place: T.Matrix4, wide: number, deep: number) {
+function aside(world: T.Object3D, place: T.Matrix4, wide: number, deep: number, clad: boolean) {
   const back: { mesh: T.InstancedMesh, was: Float32Array }[] = [], skins: T.Object3D[] = [], inside = place.clone().invert(), at = new T.Vector3(), m = new T.Matrix4(), none = new T.Matrix4().makeScale(0, 0, 0)
   if (wide) world.traverse(o => {
     // Its cladding is one mesh of its own (brekka-detail.ts), which comes and goes with the distance.
-    if (o.name.startsWith('Brekka · white cladding')) skins.push(o.parent instanceof T.LOD ? o.parent : o)
+    if (clad && o.name.startsWith('Brekka · white cladding')) skins.push(o.parent instanceof T.LOD ? o.parent : o)
     if (!(o instanceof T.InstancedMesh) || !o.name.startsWith('Farms · ')) return
     let was: Float32Array | undefined
     o.updateWorldMatrix(true, false)
@@ -83,7 +84,7 @@ export class Borrowed {
     this.lod = top.getObjectByName(name)
     if (!this.lod) {
       const p = plain[name]
-      if (p) { this.place.makeRotationY(p[3]).setPosition(p[0], p[1], p[2]); this.undo = aside(top, this.place, p[4], p[5]) }
+      if (p) { this.place.makeRotationY(p[3]).setPosition(p[0], p[1], p[2]); this.undo = aside(top, this.place, p[4], p[5], name === 'Farms · brekka') }
       return
     }
     this.lod.updateWorldMatrix(true, false)

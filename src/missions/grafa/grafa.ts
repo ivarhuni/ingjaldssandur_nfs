@@ -19,6 +19,7 @@ import { readKept, writeKept } from './kept'
 import { Seep } from './seep'
 import { deepest, from, heapAt, lay, loads, pit, site as ground, stand, strew, way } from './place'
 import { Sods } from './sods'
+import { closing } from '../../closing'
 
 // Stóra grafan. The big digger stands by a bank at Hraun and the lorry beside
 // it. One held key: the arm bites, lifts, swings and tips. Four buckets, and the
@@ -29,6 +30,8 @@ import { Sods } from './sods'
 type Shot = 'dig' | 'ride' | 'heap' | 'hole'
 /** How far to both sides of the way its tracks point it digs, and how much further round it reaches for a piece of rock. */
 const arc = [-.06, .28] as const, around = 1.45
+/** How much of its own time the arm has: on the first load he learns what it does, after that he knows. */
+const haste = [.95, 1.2] as const
 
 export class Grafa implements MissionField {
   phase: MissionField['phase'] = 'drive'
@@ -178,10 +181,12 @@ export class Grafa implements MissionField {
     // Alone he has both: the arm, and the pedal of the lorry while it is on its way.
     const work = this.over < 0 && (arm || !key.pair && !haul.waits && haul.state !== 'rests')
     if (playing) this.time += dt
+    // After the first load the bucket comes up heaped, and fewer of them fill the lorry.
+    dig.most = haul.heaped ? 1.12 : .92
     key.update(dt, input.throttle > .3, playing && work, playing && key.pair && (haul.state === 'goes' || haul.state === 'comes' || this.ready))
     if (!playing || lens.there < .8) key.hide()
     // It is a heavy machine and takes its time. While the lorry goes and tips the arm finds its rest by itself, and it does nothing that nobody sees.
-    const own = dt * (playing && !haul.waits && haul.state !== 'comes' ? 1 : away ? 0 : key.pace) * .88
+    const own = dt * (playing && !haul.waits && haul.state !== 'comes' ? 1 : away ? 0 : key.pace) * haste[haul.heaped ? 1 : 0]
     if (haul.stay && !haul.waits && haul.state !== 'comes' && dig.mode === 'free') this.fold(dt); else shift.update(own, input.steer)
     // Its springs have come to rest: off it goes, and with two people at the word of the second.
     this.wait = this.ready ? this.wait + dt : 0
@@ -221,7 +226,7 @@ export class Grafa implements MissionField {
       if (haul.state === 'rests' && haul.heaped === loads) this.over = 0
     } else if (this.over >= 0) {
       this.over += dt
-      if (this.over > 4 && this.phase === 'drive') {
+      if (this.over > closing && this.phase === 'drive') {
         this.phase = 'done'
         // On the road, and behind them the hole.
         const f = this.site.field, u = this.at.u - 12, v = this.at.v - 7.5, party = this.ctx.root.getObjectByName('Celebration')

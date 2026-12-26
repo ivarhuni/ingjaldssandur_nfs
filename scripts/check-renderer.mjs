@@ -6,11 +6,12 @@ import { watchHome } from './home-first.mjs'
 import { mkdir } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import assert from 'node:assert/strict'
+import { pressRow, rowOf } from './menu-rows.mjs'
 
 // Modes that moved off home into More modes (decision 4.1). Roam stays on home.
 export const moreModes = ['arena','drift','training','tour','map','pass','trial','lan']
 
-export async function checkRenderer(name, flow, {confirmDriver=false, uncapped=false, arrival=false}={}) {
+export async function checkRenderer(name, flow, {confirmDriver=false, uncapped=false, arrival=false, cpu=false, query=''}={}) {
   const out = '.studio/'+name
   await mkdir(out,{recursive:true})
   const portable = process.argv.includes('--portable')
@@ -22,6 +23,8 @@ export async function checkRenderer(name, flow, {confirmDriver=false, uncapped=f
     // Long race checks still render every frame and simulate all 120 Hz ticks.
     // Timed benchmarks use their own unmodified display clock.
     if(uncapped) args.push('--disable-frame-rate-limit')
+    // Slow, and only for a machine whose GPU is somebody else's at the moment.
+    if(cpu) args.push('--disable-gpu')
     browser = await chromium.launch(testBrowser(args))
     const page = await browser.newPage({viewport:{width:1280,height:800}})
     // A busy Mac is slow, not wrong: three film renders beside a check took a click past 25 seconds.
@@ -51,7 +54,7 @@ export async function checkRenderer(name, flow, {confirmDriver=false, uncapped=f
         fn(simulated)
       })
     },{confirmDriver,arrival})
-    const action = id=>page.locator('[data-act="'+id+'"]').first()
+    const action = id=>page.locator(rowOf(id)).first()
     // A mode with a second local seat asks for the player count first.
     // Scripts take one player unless they pass the count; 0 stops at the count.
     const click = async(id,players=1)=>{
@@ -60,7 +63,7 @@ export async function checkRenderer(name, flow, {confirmDriver=false, uncapped=f
         await action('events').click()
         await page.waitForSelector('body[data-screen="events"] #ui [data-act="'+id+'"]')
       }
-      await action(id).click()
+      await pressRow(page,id)
       if(players && ['cup','race','map','story','arena'].includes(id) && await page.evaluate(()=>document.body.dataset.screen==='players'))
         await action('players-'+players).click()
     }
@@ -70,7 +73,7 @@ export async function checkRenderer(name, flow, {confirmDriver=false, uncapped=f
     const profile = ()=>page.evaluate(()=>JSON.parse(localStorage.getItem('need-for-sandur.v1')))
     // #ui only: the leaving screen's copy fades out beside it for a moment.
     const names = async()=>page.locator('#ui .selector span').innerText()
-    await page.goto(url)
+    await page.goto(url+query)
     // The first load builds every shader and the whole valley; on a Mac that does other work it took more than 25 s.
     await page.waitForSelector('body[data-screen="home"]',{timeout:90000})
     await page.evaluate(()=>document.fonts.ready)

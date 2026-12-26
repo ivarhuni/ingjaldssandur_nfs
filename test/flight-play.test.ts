@@ -22,6 +22,16 @@ const winged:FlightId[]=['plane','haywing']
 const gas:Drive={throttle:1,steer:0,brake:0,reset:false,handbrake:false,boost:false,
   clutch:0,shiftUp:false,shiftDown:false}
 const idle={...gas,throttle:0}
+test('begun anew is begun anew, also for whoever leaves in the introduction, and the best stays',()=>{
+  for(const id of ids) {
+    const map=new Map<string,string>(), s={getItem:(k:string)=>map.get(k)??null,setItem:(k:string,v:string)=>{map.set(k,v)}}
+    s.setItem(flightKey(id),JSON.stringify({active:{target:2,score:100,queued:false},best:300,completed:2,route:flightRouteVersion[id]}))
+    assert.equal(new FlightPlay(id,ground,true,undefined,s).target,2)
+    new FlightPlay(id,ground,false,undefined,s)
+    assert.deepEqual(readFlight(id,s),{active:null,best:300,completed:2})
+    assert.equal(new FlightPlay(id,ground,true,undefined,s).phase,'intro')
+  }
+})
 const expected={
   // The lamp lights itself and the hook goes down by itself: nobody is asked for either.
   heli:['deliver','deliver','touchdown'],

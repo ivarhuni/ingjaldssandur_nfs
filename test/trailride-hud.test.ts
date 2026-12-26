@@ -4,7 +4,6 @@ import test from 'node:test'
 import {cars,makeTune} from '../src/cars'
 import type {FieldContext} from '../src/field'
 import {setLanguage} from '../src/i18n'
-import {activityVoiceId} from '../src/story-voice'
 import {storyVoiceClips} from '../src/story-voices'
 import {Trailride} from '../src/trailride'
 import {TrailDrive} from '../src/trailride-drive'
@@ -23,7 +22,7 @@ test('a whole trail ride shows its name, its pictures and one key, and no other 
     setLanguage(lang)
     const body=miniDocument(t)
     const play=new TrailDrive(kind,bike,makeTune(bike),false,{getItem:()=>null,setItem(){}})
-    const ctx={hud:body,hint:()=>'W'} as unknown as FieldContext
+    const said:string[]=[],ctx={hud:body,hint:()=>'W',kit:{words(){},say:(id:string)=>{said.push(id)},host:{parting:[]}}} as unknown as FieldContext
     const panel=trailPanel(ctx,play)
     const key=()=>body.querySelector('.glass-key')! as unknown as HTMLElement
     panel.update(0)
@@ -40,8 +39,9 @@ test('a whole trail ride shows its name, its pictures and one key, and no other 
     assert.ok(shown>1.9&&shown<4,kind+' showed its key for '+shown+' s')
     panel.update(.05)
     assert.equal(key().hidden,true)
-    // A child who cannot read is not left with a line nobody says.
-    if(kind==='quad')assert.equal(body.querySelector('.glass-plate')!.hidden,!storyVoiceClips['host-quad-outro-1'])
+    panel.update(.05)
+    // The welcome home is the kit's, once: it goes on over the leap.
+    assert.deepEqual(said,[`host-${kind}-outro-1`])
     panel.dispose()
   }
   setLanguage('en')
@@ -144,10 +144,14 @@ test('in the story Kristján sends the sled for the radio, from the map for the 
     assert.equal(text,storyVoiceClips['host-sled-'+(hostIndex(host)+1)].text)
     play.phase='outro'
     assert.equal(hostIndex(host),0)
-    // Kolla's own bell is still lost in the story when the quad comes home.
-    const quad=Object.create(Trailride.prototype,{kind:{value:'quad'},ctx:{value:{onTrail}},play:{value:play}}) as Trailride
-    assert.equal(activityVoiceId('quad','outro',hostIndex(quad)),onTrail?'host-quad-outro-2':'host-quad-outro-1')
     panel.dispose()
+    // Kolla's own bell is still lost in the story when the quad comes home.
+    const said:string[]=[],kit={words(){},say:(id:string)=>{said.push(id)},host:{parting:[]}}, home=new TrailDrive('quad',bike,makeTune(bike),false,{getItem:()=>null,setItem(){}})
+    home.phase='outro'
+    const bells=trailPanel({hud:miniDocument(t),hint:()=>'W',onTrail,kit} as unknown as FieldContext,home)
+    bells.update(.05)
+    assert.deepEqual(said,[onTrail?'host-quad-outro-2':'host-quad-outro-1'])
+    bells.dispose()
     return text
   })
   assert.notEqual(texts[0],texts[1])

@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { drain, type Steps } from '../steps'
 
 // Small things to build a stage set from, welded into one mesh a material.
 
@@ -20,17 +21,26 @@ export function rod(list: Part[], colour: T.ColorRepresentation, r: number, from
   list.push({ geometry: geometry.translate((from.x + to.x) / 2, (from.y + to.y) / 2, (from.z + to.z) / 2), colour })
 }
 
-/** One mesh, one draw. Each part keeps its colour. */
-export function welded(parts: Part[], material: T.Material, name: string) {
-  const tint = new T.Color(), all = parts.map(({ geometry, colour }) => {
+/** All of them as one shape. Each part keeps its colour. */
+export function* weldSteps(parts: Part[]): Steps<T.BufferGeometry> {
+  const tint = new T.Color(), all: T.BufferGeometry[] = []
+  for (const [k, { geometry, colour }] of parts.entries()) {
+    if (k % 12 === 11) yield
     const g = geometry.index ? geometry.toNonIndexed() : geometry, n = g.attributes.position.count, colours = new Float32Array(n * 3)
     tint.set(colour)
     for (let i = 0; i < n; i++) tint.toArray(colours, i * 3)
     g.setAttribute('color', new T.BufferAttribute(colours, 3))
     for (const key of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(key)) g.deleteAttribute(key)
-    return g
-  })
-  const mesh = new T.Mesh(mergeGeometries(all), material)
+    all.push(g)
+  }
+  yield
+  return mergeGeometries(all)
+}
+
+/** One mesh, one draw. */
+export const welded = (parts: Part[], material: T.Material, name: string) => asOne(drain(weldSteps(parts)), material, name)
+export function asOne(geometry: T.BufferGeometry, material: T.Material, name: string) {
+  const mesh = new T.Mesh(geometry, material)
   mesh.name = name
   mesh.castShadow = mesh.receiveShadow = true
   return mesh

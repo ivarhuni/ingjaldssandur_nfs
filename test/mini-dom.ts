@@ -140,11 +140,25 @@ export class MiniElement extends EventTarget {
       this.childNodes.push(child)
     }
   }
+  prepend(node:MiniElement) {
+    this.append(node)
+    this.childNodes.unshift(this.childNodes.pop()!)
+  }
   appendChild<T extends MiniElement|MiniText>(node:T) {this.append(node);return node}
   replaceChildren(...nodes:(MiniElement|MiniText)[]) {
     for(const old of this.childNodes)old.parent=undefined
     this.childNodes=[]
     this.append(...nodes)
+  }
+  insertBefore<T extends MiniElement|MiniText>(node:T,next:MiniElement|MiniText|null) {
+    if((node as unknown)===next)return node
+    this.append(node)
+    if(next) {this.childNodes.pop();this.childNodes.splice(this.childNodes.indexOf(next),0,node)}
+    return node
+  }
+  after(...nodes:MiniElement[]) {
+    const all=this.parent?.childNodes??[],next=all[all.indexOf(this)+1]??null
+    for(const node of nodes)this.parent?.insertBefore(node,next)
   }
   remove() {
     if(!this.parent)return

@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import { checkRenderer } from './check-renderer.mjs'
+import { inHand } from './menu-rows.mjs'
 
 await checkRenderer('garage', async ({ page, click, screen, shot, key:press, profile, action }) => {
   const key = async name => {
     await press(name)
     await page.evaluate(() => new Promise(requestAnimationFrame))
   }
-  const focused = () => page.evaluate(() => document.activeElement?.dataset.act)
+  const focused = () => page.evaluate(inHand)
   const pose = async name => {
     // Wait for the inspection camera in simulation time.
     await page.evaluate(async () => {
@@ -47,6 +48,16 @@ await checkRenderer('garage', async ({ page, click, screen, shot, key:press, pro
   await key('ArrowLeft')
   assert.equal((await profile()).tunes.cx30.paint,'#ac0922')
   await key('ArrowDown')
+  await key('ArrowDown')
+  // The lightning: off at first, on at one press, kept, and drawn in the strip at once.
+  assert.equal(await focused(),'bolt')
+  assert.equal((await profile()).tunes.cx30.bolt,false)
+  await pose('cx-bolt-off')
+  await key('ArrowRight')
+  assert.equal((await profile()).tunes.cx30.bolt,true)
+  assert.equal(await page.locator('[data-fit="bolt"][aria-pressed="true"]').getAttribute('data-delta'),'0')
+  await checkLayout()
+  await pose('cx-bolt-on')
   await key('ArrowDown')
   await key('ArrowDown')
   assert.equal(await focused(),'spoiler')

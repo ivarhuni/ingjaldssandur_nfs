@@ -68,7 +68,7 @@ export const heliCues:readonly HeliCue[]=[
   {id:'heli-countdown',speaker:'gummi',is:'Þrír … tveir … einn … lent!',en:'Three … two … one … landed!',
     radio:true,kind:'count',max:3.6,when:{on:'begin',at:24}},
   {id:'host-heli-outro-1',speaker:'gummi',is:'Þið björguðuð hjólinu og lambinu hennar Kollu!',en:'You rescued the wheel and Kolla’s lamb!',
-    radio:false,kind:'outro',max:6,when:{on:'outro',after:2}},
+    radio:false,kind:'outro',max:6,when:{on:'outro',after:0}},
 ]
 
 // The recording for a director index, during the flight and its finisher.

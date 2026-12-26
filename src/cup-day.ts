@@ -49,6 +49,7 @@ type Store=Pick<Storage,'getItem'|'setItem'>
 let points:string|null=null
 /** The points of the last race are not in the storage: what is there is older, or nothing. */
 let unsaved=false
+export const standingsWait=()=>unsaved
 export const journal:Store={
   getItem(key){if(unsaved)return points;try{return localStorage.getItem(key)}catch{return points}},
   setItem(key,value){points=value;unsaved=true;try{write(localStorage,key,value);unsaved=false}catch{/* This visit still has its points. */}},
@@ -171,6 +172,8 @@ function round(ctx:FieldContext,leg:Leg) {
       if(lap.done){
         if(leg===2){finish();return}
         if(after===0){
+          // The standings are written, or held: the mark on the trail goes with them, before the points are seen.
+          ctx.kit?.won()
           skip.dispose()
           velocity=p.speed
           field.say(leg?'s05-mid-2':'s05-mid-1')

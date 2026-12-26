@@ -5,13 +5,14 @@
 import assert from 'node:assert/strict'
 import { checkRenderer } from './check-renderer.mjs'
 import { watchSpeech } from './what-is-said.mjs'
+import { inHand } from './menu-rows.mjs'
 
 await checkRenderer('films', async ({page,action,click,key,screen,shot})=>{
   await watchSpeech(page)
   const version=process.argv.includes('--portable')?'portable':'web'
   const snap=name=>shot(version+'-'+name)
   const film=page.locator('.cutscene')
-  const focused=()=>page.evaluate(()=>document.activeElement?.dataset.act)
+  const focused=()=>page.evaluate(inHand)
   const seen=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('sandur.cutscene.seen.v1')??'[]'))
   const frames=n=>page.evaluate(async count=>{for(let i=0;i<count;i++)await new Promise(requestAnimationFrame)},n)
   const showing=async id=>{

@@ -169,7 +169,7 @@
 }
 .driver-ready {isolation:isolate}
 .driver-room>.hints {position:absolute;bottom:0;height:7.5vh;left:var(--edge);font-size:max(12px,.91rem)}
-.driver-room>.hints kbd[data-glyph] {font-size:1.4em;padding:.04em .2em;min-width:1.35em;line-height:1}
+.driver-room>.hints kbd[data-glyph] {font-size:1.4em;line-height:1}
 
 /* A controller opens the Icelandic keyboard directly. */
 .driver-editor {
@@ -274,7 +274,6 @@
   .driver-room>.hints {display:flex;bottom:0;height:4.5vh;justify-content:space-between;width:90vw;
     font-size:clamp(11px,min(3.1vw,1.75vh),1rem);gap:.3em}
   .driver-room>.hints span {gap:.22em}
-  .driver-room>.hints kbd {padding:.2em .3em}
   .driver-pad {padding:2.5vw}
   .driver-pad p {min-height:2.7em}
 }

@@ -4,13 +4,14 @@
 // as they are for a family that played before the signs existed.
 import assert from 'node:assert/strict'
 import { checkRenderer } from './check-renderer.mjs'
+import { inHand } from './menu-rows.mjs'
 
 const places=['brekka','astun','bales','saebol','hall','airstrip','alfadalur','hraun','gudnabud','bridge']
 const pages=['sheep','mow','rake','bale','wrap','rubbish','feed','bonfire','snowmobile','rally']
 const events=['cup-1','cup-2','cup-3','chase','trap-a','trap-b','neon-cup','road-624']
 const visits=['christmas','roadworks','shepherd','fishing','birds','kubb','bakery','quad','six','sled','heli','plane','haywing','plough']
 await checkRenderer('neon',async({page,action,click,key,screen,shot})=>{
-  const focused=()=>page.evaluate(()=>document.activeElement?.dataset.act)
+  const focused=()=>page.evaluate(inHand)
   const lamps=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('sandur.saga.lamps.v1')??'[]'))
   const lit=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('sandur.neon.v1')??'{"lit":[]}').lit)
   const state=name=>page.waitForSelector('.neon-lever[data-state="'+name+'"]')

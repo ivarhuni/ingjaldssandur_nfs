@@ -2,7 +2,7 @@ import { tr } from '../../i18n'
 import type { MissionCard } from '../mission'
 
 export const card:MissionCard={
-  id:'vindkarlinn',group:'surprise',order:10,
+  id:'vindkarlinn',group:'surprise',order:10,parts:3,
   title:()=>tr('The wind man','Vindkarlinn'),
   line:()=>tr('We drive into the wind man.','Við keyrum á vindkarlinn.'),
   site:'Samkomuhúsið',car:'cx30',light:'day',winter:false,

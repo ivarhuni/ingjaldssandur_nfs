@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as T from 'three'
+import { brekkaYard } from '../src/brekka-yard'
+import { farmSector } from '../src/descent-scenery'
 import { dwelling } from '../src/farm-buildings'
 import { FarmKit } from '../src/farm-kit'
 import { parcels } from '../src/farm-parcels'
+import { yardLamp } from '../src/farm-props'
 import { activateGraphics } from '../src/graphics'
 import { homesGLSL, homesLit, homeBeats, turnAt } from '../src/lit-homes'
 import { neon } from '../src/neon-save'
+import { road624 } from '../src/road-624'
 import { makeScenery } from '../src/scenery'
 import { tracks } from '../src/tracks'
 
@@ -56,6 +60,87 @@ test('the houses that Low builds by hand go dark with their sign and keep one ca
     const { vertexShader, uniforms } = compiled(panes, T.ShaderLib.basic)
     assert.ok(vertexShader.includes(homesGLSL) && /homeOn = farmOn\(/.test(vertexShader) && /vColor\.rgb = mix\(/.test(vertexShader))
     assert.equal(uniforms.farmHomes, homesLit)
+  }
+})
+
+test('no lamp of the yards, the barns and the sheds burns on when its place is dark', t => {
+  t.after(() => activateGraphics({ quality: 'low' }))
+  activateGraphics({ quality: 'low' })
+  // The whole valley, and Brekka alone.
+  for (const track of [road624, tracks.find(({ id }) => id === 'brekka')!]) {
+    const { id } = track, root = makeScenery(track, 'aurora'), at = new T.Vector3(), m = new T.Matrix4(), beats = new Map<number, number>()
+    root.updateMatrixWorld(true)
+    let burning = 0
+    root.traverse(o => {
+      const mesh = o as T.InstancedMesh
+      if (!/^(Distant )?Farms · (pane|halo)$/.test(mesh.name)) return
+      const turns = mesh.geometry.getAttribute('homeTurn')
+      assert.equal(turns?.count, mesh.count, id + ': ' + mesh.name + ' follows no sign')
+      for (let i = 0; i < mesh.count; i++) {
+        const turn = turns.getX(i)
+        mesh.getMatrixAt(i, m)
+        at.setFromMatrixPosition(m).applyMatrix4(mesh.matrixWorld)
+        if (!(turn > 0 && turn < 1)) burning++
+        beats.set(turn, (beats.get(turn) ?? 0) + 1)
+      }
+      assert.notEqual(mesh.onBeforeRender, T.Object3D.prototype.onBeforeRender, mesh.name + ' asks how far its home has come')
+    })
+    assert.equal(burning, 0, id + ' has lamps that no sign puts out')
+    // The lamp of the yard and the string over the barn come on last of all, with the yard.
+    assert.ok(beats.get(Math.fround(turnAt(homeBeats.yard)))! >= 11, id + ' has its yard')
+  }
+})
+
+test('a sector with a lamp and a shed and no house goes dark with the house nearest to it, far away too', t => {
+  const now = performance.now
+  t.after(() => { neon.show(); performance.now = now; activateGraphics({ quality: 'low' }) })
+  activateGraphics({ quality: 'low' })
+  const valley = {}, [house, out] = [0, 1].map(() => new FarmKit(() => 0, 'aurora', undefined, false, valley))
+  dwelling(house.world, 'brekka', 7.1, 13.6)
+  yardLamp(out.world.at(24, 0, 0))
+  out.world.shape('pane', 0xffffff, 25, 2, 0, 2, 2, .1)
+  const root = farmSector(out.finish()), seen: string[] = []
+  root.traverse(o => {
+    const mesh = o as T.InstancedMesh
+    if (!/^(Distant )?Farms · (pane|halo)$/.test(mesh.name)) return
+    seen.push(mesh.name)
+    const turns = mesh.geometry.getAttribute('homeTurn')
+    assert.equal(turns?.count, mesh.count, mesh.name + ' follows no sign')
+    for (let i = 0; i < mesh.count; i++) assert.equal(turns.getX(i), Math.fround(turnAt(homeBeats.yard)), mesh.name)
+    // Seconds between the pictures: the valley opens as it stands.
+    for (const [i, state] of (['off', 'on', 'off'] as const).entries()) {
+      neon.show({ brekka: state })
+      performance.now = () => 5e6 + 1e4 * (4 * seen.length + i)
+      Reflect.apply(mesh.onBeforeRender, mesh, [])
+      assert.equal(homesLit.value[0].z, Number(state === 'on'), mesh.name + ' does not ask how far its home has come')
+    }
+  })
+  for (const name of ['Farms · pane', 'Farms · halo', 'Distant Farms · pane']) assert.ok(seen.includes(name), name + ' in ' + seen)
+})
+
+test('the pool of light under the lamp of Brekka goes out with the lamp where the houses are built by hand, and the snow stays as it is', t => {
+  const now = performance.now
+  t.after(() => { neon.show(); performance.now = now; activateGraphics({ quality: 'low' }) })
+  const track = tracks.find(({ id }) => id === 'brekka')!
+  let clock = 6e6
+  performance.now = () => clock
+  for (const quality of ['low', 'medium'] as const) {
+    activateGraphics({ quality })
+    const farms = makeScenery(track, 'aurora'), yard = brekkaYard(track, 'aurora').getObjectByName('Brekka | yard gravel and footings') as T.Mesh<T.BufferGeometry, T.ShaderMaterial>
+    const { pooled, glow } = yard.material.uniforms, full = pooled.value
+    let asks: T.Mesh | undefined
+    farms.traverse(o => { if (o.name === 'Farms · pane') asks = o as T.Mesh })
+    const draw = () => { clock += 16; for (const mesh of [asks!, yard]) Reflect.apply(mesh.onBeforeRender, mesh, []) }
+    clock += 1e4
+    neon.show({ brekka: 'off' })
+    draw()
+    // Where the houses are models the lamp over the yard burns on, and so does what it throws.
+    assert.equal(pooled.value, quality === 'low' ? 0 : full, quality)
+    assert.equal(glow.value, 1, 'the snow asks for the light of the yard')
+    neon.show({ brekka: 'on' })
+    for (let i = 0; i < 300; i++) draw()
+    assert.equal(pooled.value, full, 'and it comes back with the sign')
+    assert.match(yard.material.fragmentShader, /float warmth = glow \* pool \* pool \* pooled;/)
   }
 })
 

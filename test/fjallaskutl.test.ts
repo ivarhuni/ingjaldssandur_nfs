@@ -81,10 +81,10 @@ test('nothing on the way sings, claps or hisses, and the host says no more than 
   assert.equal(held.heard.gust, 1)
   assert(held.lines.length <= 8)
   // The lanterns are spoken of when they light two candles again, and the way down where the ridge ends.
-  assert.deepEqual(held.lines.slice(0, -2), ['fjall-1', 'fjall-2', 'fjall-6', 'fjall-8', 'fjall-4', 'fjall-11'].filter(id => storyVoiceClips[id]), 'only what somebody speaks stands on the glass')
+  assert.deepEqual(held.lines.slice(0, -1), ['fjall-1', 'fjall-2', 'fjall-6', 'fjall-8', 'fjall-4', 'fjall-11'].filter(id => storyVoiceClips[id]), 'only what somebody speaks stands on the glass')
   const before = held.at['cloud at night'] - held.said['fjall-11']
   assert(before > 3 && before < 6, 'the way down is spoken of ' + before + ' s before the cloud')
-  assert.equal(held.lines.at(-1), 'fjall-19')
+  assert.match(held.lines.at(-1)!, /^fjall-1[678]$/)
 })
 
 test('a pancake is thanked for too, at the table and only once', () => {
@@ -93,7 +93,7 @@ test('a pancake is thanked for too, at the table and only once', () => {
   field.skipTo(4)
   for (let t = 0, after = 0; t < 60 && after < 2; t += 1 / 60) { field.update(1 / 60, { steer: 0, throttle: 1, brake: 0, boost: false, handbrake: false } as Drive); if (field.beat === 'won') after += 1 / 60 }
   field.dispose()
-  assert.deepEqual(lines, storyVoiceClips['fjall-18'] ? ['fjall-18', 'fjall-19'] : ['fjall-19'])
+  assert.deepEqual(lines, ['fjall-18'], 'her thanks wait for the photograph')
 })
 
 test('the lens keeps the two of them large in the picture all the way', () => assert(held.small > .15, 'down to ' + held.small))

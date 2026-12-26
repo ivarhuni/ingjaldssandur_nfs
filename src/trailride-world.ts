@@ -3,7 +3,7 @@ import type { FieldContext } from './field'
 import { Parts, dark, ivory, red, steel, yellow } from './story-machinery-parts'
 import { jack } from './trail-jack'
 import { gummiAtHome } from './trailride-gummi'
-import type { TrailDrive } from './trailride-drive'
+import { skips, type TrailDrive } from './trailride-drive'
 
 const gold=0xffcf30, ink=0x052337
 /** Metres from the ground to the middle of what is waiting there, and its size. It hangs or stands still. */
@@ -78,7 +78,7 @@ export function makeTrailWorld(ctx:FieldContext,play:TrailDrive,machine:T.Object
       const c=Math.cos(yaw),s=Math.sin(yaw),scale=size[play.kind]
       const by=ground(run.x,run.z)+1.17-group.position.y
       p.position.set((c*bx-s*bz)*u/scale,
-        Math.sin(Math.PI*u)*1.7+by*u/scale,(s*bx+c*bz)*u/scale)
+        Math.sin(Math.PI*u)*1.7+by*u/scale+(play.winch?0:.5*Math.sin(Math.PI*play.skip/skips)),(s*bx+c*bz)*u/scale)
       p.scale.setScalar(1-.58*u)
     })
   }

@@ -1,3 +1,4 @@
+import { aheadSteps } from './ahead'
 import { paintBrand } from './brand-badge'
 import { plateRim, vehicleCanvas, vehicleDetail } from './vehicle-detail'
 import * as T from 'three'
@@ -200,7 +201,7 @@ export function* tractorSteps(car: Car, tune: Tune): Steps<VehicleModel> {
   const hot = new T.Color(0xffb97b).multiplyScalar(1.53)
   const tail = lamp('Brake lights',0xffffff)
   tail.color.copy(cold)
-  yield* lensSteps()
+  yield* aheadSteps('prints', lensSteps(), 'lenses of the tractor')
   tail.map = amber.map = light.map = tailLenses()
   let heat = 0
   let beacon:ReturnType<typeof makeBeacon> | undefined

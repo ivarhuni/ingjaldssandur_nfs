@@ -1,0 +1,44 @@
+{
+  "mk-1": {
+    "speaker": "arelia",
+    "text": "Þær hafa haft nóg að éta í vetur.",
+    "duration": 1.924,
+    "file": "mk-1.mp3"
+  },
+  "mk-2": {
+    "speaker": "arelia",
+    "text": "Jæja, gott að tylla sér aðeins.",
+    "duration": 2.067,
+    "file": "mk-2.mp3"
+  },
+  "mk-3": {
+    "speaker": "arelia",
+    "text": "Hér mætti nú alveg halda ball.",
+    "duration": 1.567,
+    "file": "mk-3.mp3"
+  },
+  "mk-5": {
+    "speaker": "una",
+    "text": "Þeir lentu þó á hjólunum!",
+    "duration": 1.335,
+    "file": "mk-5.mp3"
+  },
+  "mk-6": {
+    "speaker": "gudni",
+    "text": "Nú fer nefið á mér að grænka!",
+    "duration": 1.347,
+    "file": "mk-6.mp3"
+  },
+  "mk-7": {
+    "speaker": "arelia",
+    "text": "Já, nú líkar þeim lífið.",
+    "duration": 1.385,
+    "file": "mk-7.mp3"
+  },
+  "mk-8": {
+    "speaker": "arelia",
+    "text": "Þær átu heyið í vetur. Nú fær túnið sitt.",
+    "duration": 3.342,
+    "file": "mk-8.mp3"
+  }
+}

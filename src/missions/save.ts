@@ -8,6 +8,7 @@ type Row={best?:number, part?:number}
 export class MissionBook {
   private readonly rows=new Map<string,Row>()
   last?:string
+  private unwritten=false
   constructor(private readonly store:()=>StorageSlot=()=>localStorage) {
     try {
       const data=JSON.parse(store().getItem(key)??'null')
@@ -50,8 +51,13 @@ export class MissionBook {
     if(!row)this.rows.set(id,row={})
     return row
   }
+  /** What found no room is tried again when the card comes. */
+  retry() {if(this.unwritten)this.save()}
   private save() {
-    try {write(this.store(),key,JSON.stringify({last:this.last,rows:Object.fromEntries(this.rows)}))}
-    catch { /* Keep this sitting's book in memory. */ }
+    this.unwritten=true
+    try {
+      write(this.store(),key,JSON.stringify({last:this.last,rows:Object.fromEntries(this.rows)}))
+      this.unwritten=false
+    } catch { /* Keep this sitting's book in memory. */ }
   }
 }

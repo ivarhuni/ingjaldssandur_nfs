@@ -4,7 +4,7 @@ import { Ewes, type Place } from '../../wool-ewe'
 import type { Quiet, Reach } from '../../wool-people'
 import type { Rooms } from '../../wool-rooms'
 import { facing, sit } from '../../wool-seat'
-import type { Work } from './work'
+import { leaves, type Work } from './work'
 
 // The sheep house: afi has the ewe between his knees and turns her, Aron has the
 // clipper, and the fleece comes off in one soft sheet. Metres of the room.
@@ -62,7 +62,7 @@ export class Barn {
 
   /** Where everybody stands in this act. */
   private stage(work: Work, dt: number) {
-    const { ewes, aron, afi } = this, id = work.act.id, away = id === 'away-1' ? work.t : work.share('away-1') >= 1 ? 99 : 0, leave = id === 'away-2' ? work.t : id === 'kitchen' ? 4.6 + work.t : 0
+    const { ewes, aron, afi } = this, id = work.act.id, away = id === 'away-1' ? work.t : work.share('away-1') >= 1 ? 99 : 0, leave = id === 'away-2' ? work.t : id === 'kitchen' ? leaves + work.t : 0
     const now = away >= over ? 1 : 0, back = id === 'brown-1' ? work.t : work.share('brown-1') >= 1 ? 99 : 0
     if (now !== this.spot || this.fresh) {
       this.spot = now

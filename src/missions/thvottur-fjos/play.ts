@@ -25,6 +25,7 @@ import { coatRow, sheepCoats } from '../../creatures/coats'
 import { sheepWay, type Beast } from '../../creatures/rig'
 import { gusts } from '../../meadow-gusts'
 import { words } from './words'
+import { closing } from '../../closing'
 
 // Baðdagur: bath day at Sæból. On a slab of concrete by the sea stands a car
 // wash made of what a farm has lying about, and everybody goes through it or under it:
@@ -240,6 +241,8 @@ class BathDay implements MissionField {
   private finished() {
     const stage = this.stages[this.part]
     stage.finish?.()
+    // Grandpa was the last of them: everybody is clean, though the lens is still on its way to see it.
+    if (this.part === this.stages.length - 2) this.kit.won(Math.round(this.washed))
     this.sound?.hit('ding')
     for (const h of this.crew.hands) { h.mood = 'cheer'; h.leans = false }
     this.machine.held = false
@@ -371,6 +374,9 @@ class BathDay implements MissionField {
   private trailerStage(): Stage {
     const { crew, trailer, calves, ram } = this, wall = face(V(), V(-1, 0, 0), 2.2, .95), target: Target = { coat: trailer.coat, part: 0 }, his: Target = { coat: trailer.coat, part: 0, lead: V(0, 0, -1) }, mid = yard.z - 2.15
     let slow = 0, clods = 0, out = 0, away = false, worked = 0
+    // Where the last clod let go: what sat round it goes with it, in under a second.
+    const loose = V()
+    let going = 0
     return {
       line: 'vf-trailer',
       enter: jumped => {
@@ -381,7 +387,7 @@ class BathDay implements MissionField {
         for (const q of crew.washers) { q.use('lance'); q.nozzle = 1 }
         crew.washers[0].jump(.35, .4); crew.washers[1].jump(-.5, 0)
         crew.go(0, site.x + 5.2, site.z + mid + 1.7); crew.go(1, site.x + 5.4, site.z + mid - .8)
-        slow = .35; clods = 0; out = 0; worked = 0
+        slow = .35; clods = 0; out = 0; worked = going = 0
         if (ram) { this.set(ram.beasts[0], yard.x - .56, mid, -Math.PI / 2); ram.root.visible = false }
         this.kit.say('vf-trailer')
       },
@@ -394,8 +400,8 @@ class BathDay implements MissionField {
         this.press('trailer', this.there)
         // Whoever has nobody beside him washes broader and quicker.
         const lone = crew.pair && crew.help < .1
-        for (const q of crew.washers) { q.power = lone ? 1.1 : .92; q.spread = lone ? 1.2 : 1; q.least = .018 }
-        w.aim(dt, wish, wall, target, lone ? 1 : .8)
+        for (const q of crew.washers) { q.power = lone ? 1.7 : 1.45; q.spread = lone ? 1.6 : 1.4; q.least = .018 }
+        w.aim(dt, wish, wall, target, lone ? 1.4 : 1.2)
         slow += (w.u - slow) * (1 - Math.exp(-dt * 1.5))
         // When the ram looks out nobody stands before him.
         const room = out > 0
@@ -404,20 +410,22 @@ class BathDay implements MissionField {
         // The other one has a lance of his own, always on his left.
         h.hi = Math.max(-.9, w.u - .2)
         mate.press = crew.help
-        h.aim(dt, mate, wall, his, .55)
+        h.aim(dt, mate, wall, his, .85)
         crew.goal[1].set(site.x + 5.5, 0, Math.min(crew.goal[0].z - 2.5, room ? site.z + mid - .9 : 1e9))
         crew.work(1, dt, crew.near(1, 1.6) ? crew.help : 0, [trailer.coat], wall, .8)
         // Whole clods come loose and fall on the slab with a slap.
-        clods += (w.gone + h.gone) * 1.6
+        clods += (w.gone + h.gone) * 2.2
+        if (going > 0) { going -= dt; trailer.coat.polish(0, loose, .85, dt * 2.2) }
         for (; clods > 1; clods--) {
           const p = w.gone > h.gone ? w.spot : h.spot
           this.sound?.hit('slap', .7, .6)
+          loose.copy(p).applyMatrix4(trailer.coat.toRest); going = .8
           for (let n = 0; n < 14; n++) crew.water.flake(p.x - .1, p.y + (Math.random() - .5) * .4, p.z + (Math.random() - .5) * .7, -1 - 1.6 * Math.random(), 1.5 * Math.random(), (Math.random() - .5) * 3, .03 + .07 * Math.random() ** 2, n % 2 ? 0x3a2b1d : 0x57432e, 14)
           this.yard.pour(p.x - .5, p.z, .5, 1.2, 1, 0)
         }
         // Whoever washes alone need not find every corner: after a while less and less is enough.
         worked += dt * +(wish.press > .1)
-        const share = trailer.coat.share(), enough = .90 - clamp((worked - 36) * .012, 0, .3)
+        const share = trailer.coat.share(), enough = .90 - clamp((worked - 20) * .02, 0, .4)
         // Somebody lives in there.
         if (ram && share > enough - .24) {
           const b = ram.beasts[0]
@@ -442,6 +450,8 @@ class BathDay implements MissionField {
   private showerStage(): Stage {
     const { crew, calves, ram } = this, list = [...(calves?.beasts ?? []).map((b, i) => ({ b, coat: calves!.coats[i], tall: .62, long: .55, ram: false })), ...(ram ? [{ b: ram.beasts[0], coat: ram.coats[0], tall: .55, long: .45, ram: true }] : [])]
     const S = V(), front = face(V(), V(0, 0, 1), .6, .4), ends = [face(V(), V(0, 0, 1), .6, .4), face(V(), V(0, 0, 1), .6, .4)], rub = newBrush(), own = newBrush(), goal = V()
+    // The first calf has all the time in the world. Then the others know how it goes, and so does he.
+    const foamed = () => k ? 1.5 : 2.6, rinsed = () => k ? 1.7 : 2.8, shaken = () => k ? 1.8 : 2.2
     let k = 0, step: 'come' | 'foam' | 'rinse' | 'shake' = 'come', since = 0, worked = 0
     // Whether the ram has come out of the trailer.
     let out = false
@@ -511,21 +521,21 @@ class BathDay implements MissionField {
           crew.work(1, dt, foams ? 0 : Math.max(crew.help, press) * .7, [], ends[1])
           if (!foams && press > .1) { ball(rub, front.at, .8); coat.stroke(onto(rub, coat.toWorld, coat.toRest, own), dt, { rinse: 2.2 + 3 * crew.help, water: 3, take: [3, 3, 0, 0] }) }
           if (q.ram && foams) coat.lather(clamp(worked * .3), .72)
-          if (foams && worked > 2.6) { turn('rinse'); w.use('lance'); w.nozzle = 3; w.jump(-.6, .5) }
-          else if (!foams && worked > 2.8) { coat.finish(0, V(0, .5, 0), 2.4); turn('shake'); if (!k) this.kit.say('vf-shake', true); b.blink = 0; b.twist = 0 }
+          if (foams && worked > foamed()) { turn('rinse'); w.use('lance'); w.nozzle = 3; w.jump(-.6, .5) }
+          else if (!foams && worked > rinsed()) { coat.finish(0, V(0, .5, 0), 2.4); turn('shake'); if (!k) this.kit.say('vf-shake', true); b.blink = 0; b.twist = 0 }
         } else {
           crew.look[0].copy(front.at); crew.look[1].copy(front.at)
           crew.work(0, dt, 0, [], ends[0]); crew.work(1, dt, 0, [], ends[1])
           b.look = 0
           // A breath, and then everything flies.
-          b.shake = since > .55 && since < 1.9 ? 1 : 0
+          b.shake = since > .55 && since < shaken() - .3 ? 1 : 0
           if (b.shake) {
             coat.shake(1 - Math.exp(-dt * 2.6))
             crew.fling(b.x, b.y + tall, b.z, .45, (q.ram ? 26 : 15) * Math.min(1, dt * 40), .5)
             if (since - dt <= .55) this.sound?.hit('shake', .8, 1)
             for (const i of both) if (!crew.giggle[i]) crew.splash(i)
           }
-          if (since > 2.2) { k++; turn('come'); for (const o of crew.hands) o.mood = 'work'; w.use('foamer') }
+          if (since > shaken()) { k++; turn('come'); for (const o of crew.hands) o.mood = 'work'; w.use('foamer') }
         }
         return k >= list.length
       },
@@ -612,7 +622,7 @@ class BathDay implements MissionField {
         this.rub(dt, .4 * clamp(machine.spin), 1.0, .8, 0, 1)
         return mode === 'up' && since > .9
       },
-      joy: 2.4,
+      joy: .3,
       finish: () => { machine.spin = 0; machine.speed = 0; machine.close = 0; machine.low = 3.02; j.lie = j.roll = 0; crew.hands[aron].mood = crew.hands[joi].mood = 'laugh' },
       lens: (eye, aim) => {
         // The side from which the tractor was seen: before him while he lies down, and from where he comes out while the brushes turn, so none of them stands before him.
@@ -654,8 +664,8 @@ class BathDay implements MissionField {
             crew.hands[i].root.visible = false
           }
         }
-        // Everybody has a look at them first, and then it is a feast.
-        if (this.t > way + .4 && this.phase === 'drive') {
+        // The lens is on its way out to all of them when the blanket has them.
+        if (this.t > closing - .3 && this.phase === 'drive') {
           this.phase = 'outro'
           this.score = Math.round(this.washed)
           const p = this.L(1.8, 0, 3.7), stands = Object.fromEntries(crew.hands.map(h => [h.hero.who, h.root.position])) as { aron: T.Vector3, joi: T.Vector3 }

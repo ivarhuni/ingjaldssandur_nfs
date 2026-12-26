@@ -31,6 +31,7 @@ const jobs:Readonly<Record<string,readonly string[]>>={
   lopapeysan:['Rýið kindina','Spinnið ullina','Veljið munstur','Farið í peysuna'],
   jolakafbatur:['Pakkið inn jólagjöfunum','Keyrið með pakkana yfir heiðina','Siglið undir ísinn','Farið með pakkana til Viðars og Ragnars Flóka'],
   kastalinn:['Sagið borðin','Hífið viðinn upp á turninn','Neglið kofann saman','Málið kofann','Dragið fánann að húni'],
+  moka:['Mokið gólfið','Keyrið á túnið'],
   kassabill:['Smíðið kassabílinn','Rúllið að rásmarkinu','Keppið niður fjallið'],
 }
 const stages:Readonly<Record<string,StageOptions>>={jol:{winter:true,light:'aurora'},jolakafbatur:{winter:true,light:'aurora'},grafa:{ctx:{ground:groundUnder(road624)}}}

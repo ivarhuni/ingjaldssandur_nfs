@@ -171,6 +171,10 @@ function keep(data:Journal,store:Store|undefined) {
 }
 function complete(data:Journal,id:StoryId) {
   if(!data.completed.includes(id))data.completed.push(id)
+  forget(data,id)
+}
+/** Nothing of this chapter is half finished any more. The others keep their places. */
+function forget(data:Journal,id:StoryId) {
   delete data.checkpoints[id]
   if(data.active?.id===id)data.active=Object.values(data.checkpoints).at(-1)??null
 }
@@ -289,8 +293,12 @@ export class StoryPlay {
     const car=cars.find(c=>c.id===chapter.car)!
     this.top=storyTop(car)
     this.grip=storyGrip(car)
-    const saved=resume && readStoryJournal(store).checkpoints[chapter.id]
-    if(saved) {
+    const journal=readStoryJournal(store), saved=journal.checkpoints[chapter.id]
+    if(saved && !resume) {
+      // Begun anew is begun anew, also for whoever leaves in the introduction.
+      forget(journal,chapter.id)
+      keep(journal,store)
+    } else if(saved) {
       this.step=saved.step
       this.target=saved.target
       this.phase='drive'
@@ -353,6 +361,7 @@ export class StoryPlay {
   // the lookout cue, so it must keep the silence of that drive as well.
   get quietLeg() {
     if(this.finishing)return false
+    if(this.parted)return true
     if(this.waits || this.stale)return true
     // Intro lines carried onto the road are heard out first.
     if(this.carried || this.chapter.id!=='bonfire' || this.phase!=='drive')return false
@@ -421,6 +430,8 @@ export class StoryPlay {
     if(this.game)run.speed=0
     this.measure(run)
   }
+  /** The kit has the closing lines: the page itself says nothing more. */
+  parted=false
   /** A film told the ending. */
   close() {if(this.phase==='outro')this.phase='done'}
 

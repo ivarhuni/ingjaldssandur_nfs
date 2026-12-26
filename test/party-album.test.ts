@@ -40,6 +40,7 @@ import { keepTrip, readTrip } from '../src/missions/jolakafbatur/trip'
 import { keepShed, readShed } from '../src/missions/kassabill/parts'
 import { keepHut, readHut } from '../src/missions/kastalinn/save'
 import { keepSweater, readSweater } from '../src/missions/lopapeysan/save'
+import { visits as mokaVisits } from '../src/missions/moka/play'
 
 /** Eight points by six of a blue sky, as a camera writes it. */
 const tiny=atob('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABsSFBcUERsXFhceHBsgKEIrKCUlKFE6PTBCYFVlZF9VXVtqeJmBanGQc1tdhbWGkJ6jq62rZ4C8ybqmx5moq6T/2wBDARweHigjKE4rK06kbl1upKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKT/wAARCAAGAAgDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAH/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAABP/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AKAWM//Z')
@@ -160,6 +161,7 @@ const writers:readonly (readonly [name:string,win:(s:Storage)=>void,won:(s:Stora
     record(p,racingTracks[0],cars[0],1,99);keepProfile(p,s)
   },s=>Object.keys({...readProfile(s.getItem(profileKey)).results,...readProfile(s.getItem(profileKey)).assistedResults}).length===1],
   ['the driver',s=>keepDriver({id:'joi',plate:'JÓI'},s),s=>readDriver(s.getItem(driverKey)).id==='joi'],
+  ['the visits to the sheep house',s=>{mokaVisits(s)},s=>s.getItem('sandur.moka.visits')==='1'],
   ['the card played last',s=>new ValleyJournal(['fishing'],()=>s).played('atlas-fishing'),s=>new ValleyJournal(['fishing'],()=>s).card==='atlas-fishing'],
 ]
 /** A save that belongs to the game's own class, without the world around it. */

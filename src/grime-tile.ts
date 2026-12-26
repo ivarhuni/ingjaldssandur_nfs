@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { activeGraphics } from './graphics'
+import { drain, type Steps } from './steps'
 
 // What dirt is made of, as one tile of 90 cm that repeats without a seam:
 // clouds of powder in red, what the wind drew out along u in green, splashes in
@@ -28,29 +29,33 @@ function octave(n: number, fx: number, fy: number, random: () => number) {
 }
 
 /** Several octaves as one field with a mean of .5 that uses the whole range. */
-function layered(n: number, fx: number, fy: number, count: number, fade: number, random: () => number) {
+function* layered(n: number, fx: number, fy: number, count: number, fade: number, random: () => number): Steps<Field> {
   const sum: Field = new Float32Array(n * n)
   let weight = 1
   for (let k = 0; k < count && fx << k <= n && fy << k <= n; k++, weight *= fade) {
     const layer = octave(n, fx << k, fy << k, random)
     for (let i = 0; i < sum.length; i++) sum[i] += weight * layer[i]
+    yield
   }
   let mean = 0, spread = 0
   for (const v of sum) mean += v / sum.length
   for (const v of sum) spread += (v - mean) ** 2 / sum.length
   const scale = .2 / Math.sqrt(spread)
   for (let i = 0; i < sum.length; i++) sum[i] = Math.min(1, Math.max(0, .5 + (sum[i] - mean) * scale))
+  yield
   return sum
 }
 
 /** The four fields of a tile of n by n, each from 0 to 255. */
-export function grimePixels(n: number) {
+export const grimePixels = (n: number) => drain(pixelSteps(n))
+function* pixelSteps(n: number): Steps<Uint8Array<ArrayBuffer>> {
   let seed = 90125
   const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
-  const cloud = layered(n, 3, 3, 6, .62, random), drawn = layered(n, 2, 18, 4, .66, random), crumb = layered(n, n / 4, n / 4, 3, .9, random)
+  const cloud = yield* layered(n, 3, 3, 6, .62, random), drawn = yield* layered(n, 2, 18, 4, .66, random), crumb = yield* layered(n, n / 4, n / 4, 3, .9, random)
   const splash: Field = new Float32Array(n * n), unit = n / 512
-  const torn = layered(n, n / 16, n / 16, 2, .7, random)
+  const torn = yield* layered(n, n / 16, n / 16, 2, .7, random)
   for (let k = 0; k < 1500; k++) {
+    if (k % 250 === 249) yield
     const big = random() ** 6, r = unit * (1 + 11 * big), long = 1 + random() * (.5 + 1.5 * big), rank = .22 + .78 * random()
     const x = Math.floor(random() * n), y = Math.floor(random() * n), lean = (random() - .4) * .4, reach = Math.ceil(r * long + 1)
     // Splashes come in showers, not evenly.
@@ -73,11 +78,12 @@ export function grimePixels(n: number) {
   return pixels
 }
 
+const across = () => activeGraphics().shader === 'high' ? 512 : 256
 let shared: T.DataTexture | undefined
 /** One texture for every car. A stage frees it with its scene, and the next one asks again. */
 export function grimeTile() {
   if (shared) return shared
-  const n = activeGraphics().shader === 'high' ? 512 : 256, tile = new T.DataTexture(kept(n), n, n)
+  const n = across(), tile = new T.DataTexture(kept(n), n, n)
   tile.name = 'Road dirt'
   tile.wrapS = tile.wrapT = T.RepeatWrapping
   tile.generateMipmaps = true
@@ -93,4 +99,9 @@ function kept(n: number) {
   let pixels = drawn.get(n)
   if (!pixels) drawn.set(n, pixels = grimePixels(n))
   return pixels
+}
+/** The pixels in slices, for a menu that is on the screen. */
+export function* grimeSteps(): Steps<void> {
+  const n = across()
+  if (!drawn.has(n)) drawn.set(n, yield* pixelSteps(n))
 }

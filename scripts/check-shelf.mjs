@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile, readdir } from 'node:fs/promises'
 import { checkRenderer } from './check-renderer.mjs'
+import { inHand, rowOf } from './menu-rows.mjs'
 
 // The shelf: every adventure in one place, and the map on the other side of it.
 //   node scripts/check-shelf.mjs                 the presses from home, the walk through every card, there and back
@@ -66,7 +67,7 @@ await checkRenderer('shelf', async ({page,action,screen,key,shot})=>{
   /** With the arrows, as a player goes. */
   const walkTo=async act=>{
     for(let i=0;i<48;i++) {
-      const now=await page.evaluate(()=>document.activeElement?.dataset.act)
+      const now=await page.evaluate(inHand)
       if(now===act)return
       const all=await cardsOf(), from=all.indexOf(now), to=all.indexOf(act)
       if(from<0) {await press('ArrowUp');continue}
@@ -80,7 +81,7 @@ await checkRenderer('shelf', async ({page,action,screen,key,shot})=>{
     for(let i=0;i<40;i++) {
       const {screen:s}=await on()
       if(s==='shelf'||s==='story-atlas')return s
-      const out=page.locator('#ui [data-act="story-menu"]')
+      const out=page.locator(rowOf('story-menu'))
       if(await out.count()) {await out.first().click().catch(()=>{});await settle(300)}
       else {await key('Escape');await settle(500)}
     }

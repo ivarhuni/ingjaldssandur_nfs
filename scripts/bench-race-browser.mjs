@@ -11,6 +11,7 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises'
 import { extname, join, normalize, resolve } from 'node:path'
 import { chromium } from 'playwright-core'
 import { testBrowser } from './test-browser.mjs'
+import { rowOf } from './menu-rows.mjs'
 
 const option = (name, fallback) => {
   const i = process.argv.indexOf('--' + name)
@@ -104,9 +105,9 @@ async function startRace(page, act) {
 async function leave(page) {
   await page.keyboard.press('Escape')
   await page.waitForSelector('body[data-screen="pause"]')
-  await page.locator('[data-act="home"]').first().click()
-  await page.waitForFunction(() => document.body.dataset.screen === 'home' || document.querySelector('[data-act="abandon"]'))
-  if (await page.locator('[data-act="abandon"]').count()) await page.locator('[data-act="abandon"]').first().click()
+  await page.locator(rowOf('home')).first().click()
+  await page.waitForFunction(abandon => document.body.dataset.screen === 'home' || document.querySelector(abandon), rowOf('abandon'))
+  if (await page.locator(rowOf('abandon')).count()) await page.locator(rowOf('abandon')).first().click()
   await page.waitForSelector('body[data-screen="home"]')
 }
 

@@ -3,6 +3,7 @@ import { elevation } from './elevation'
 import { placeGLSL } from './air-shells'
 import { activeGraphics } from './graphics'
 import { drawLate, laidSmoke, lateUniforms, smokeGLSL } from './late-light'
+import { drain, type Steps } from './steps'
 import { terrainFor } from './terrain-height'
 import type { SkyLight } from './sky'
 import type { grandSky } from './sky-show'
@@ -28,14 +29,19 @@ const corner = [-reach * .5, -reach * .36] as const
 const maps = new WeakMap<Track['at'], Uint16Array<ArrayBuffer>>()
 
 /** r: height of the land. g: how low it lies among what is round it. b: mouth of the valley. a: a mountain's edge. */
-export function lowLand(track: Track) {
+export const lowLand = (track: Track) => maps.get(track.at) ?? drain(lowLandSteps(track))
+/** The same in slices, for a menu that is on the screen. */
+export function* lowLandSteps(track: Track): Steps<Uint16Array<ArrayBuffer>> {
   const known = maps.get(track.at)
   if (known) return known
   const height = new Float32Array(size * size), low = new Float32Array(size * size), pass = new Float32Array(size * size)
   const data = new Uint16Array(size * size * 4), shore = terrainFor(track).shoreline
-  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
-    const x = corner[0] + (i + .5) * cell, z = corner[1] + (j + .5) * cell
-    height[j * size + i] = Math.max(0, elevation(track.lat - z / 111500, track.lon + x / 45400))
+  for (let j = 0; j < size; j++) {
+    if (j % 8 === 7) yield
+    for (let i = 0; i < size; i++) {
+      const x = corner[0] + (i + .5) * cell, z = corner[1] + (j + .5) * cell
+      height[j * size + i] = Math.max(0, elevation(track.lat - z / 111500, track.lon + x / 45400))
+    }
   }
   // The lowest place within some hundred metres, across and then along.
   const near = 8
@@ -49,8 +55,10 @@ export function lowLand(track: Track) {
     for (let k = Math.max(0, j - near); k <= Math.min(size - 1, j + near); k++) least = Math.min(least, pass[k * size + i])
     low[j * size + i] = least
   }
+  yield
   const { smoothstep } = T.MathUtils, half = T.DataUtils.toHalfFloat
   for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+    if (!i && j % 32 === 31) yield
     const at = j * size + i, h = height[at], rise = h - low[at], x = corner[0] + (i + .5) * cell, z = corner[1] + (j + .5) * cell
     const out = shore(x) - z
     data[at * 4] = half(h)

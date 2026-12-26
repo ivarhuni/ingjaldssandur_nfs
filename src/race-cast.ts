@@ -52,12 +52,13 @@ const sliders: readonly DriverId[] = ['sigurvins', 'logi', 'brodir', 'gummi']
 
 // The races of this session. The same course does not always meet the same
 // eleven, and whoever stayed at home comes to the next two.
-export const castTurn: { n: number, rests: DriverId[][] } = { n: 0, rests: [] }
+export interface Turn { n: number, rests: DriverId[][] }
+export const castTurn: Turn = { n: 0, rests: [] }
+/** The turn that follows a race with these people. */
+export const turnAfter = (crew: readonly DriverId[], { n, rests }: Turn = castTurn): Turn =>
+  ({ n: n + 1, rests: [drivers.map(d => d.id).filter(id => !crew.includes(id)), ...rests].slice(0, 2) })
 /** A new race has started with these people. A retry is not a new race. */
-export function castDone(crew: readonly DriverId[]) {
-  castTurn.n++
-  castTurn.rests = [drivers.map(d => d.id).filter(id => !crew.includes(id)), ...castTurn.rests].slice(0, 2)
-}
+export function castDone(crew: readonly DriverId[]) { Object.assign(castTurn, turnAfter(crew)) }
 
 export interface Casting {
   // The people on the sofa and what they drive, first seat first.
@@ -67,6 +68,8 @@ export interface Casting {
   readonly tracks: readonly string[]
   // Slots at the front that belong to the drift specialists of Pro.
   readonly specialists?: number
+  // Whose turn it is, when it is not that of the race that starts now.
+  readonly turn?: Turn
 }
 
 // Whoever finds his machine under somebody on the sofa takes one that nobody
@@ -91,8 +94,8 @@ export function onSofa(first?: DriverId, second?: DriverId | null): DriverId[] {
 }
 
 /** The machines of the others in grid order. Who sits in which is crewOf's answer. */
-export function castGrid({ humans, rides, tracks, specialists = 0 }: Casting): Car[] {
-  const { n: turn, rests } = castTurn, size = localGridSize - rides.length
+export function castGrid({ humans, rides, tracks, specialists = 0, turn: whose = castTurn }: Casting): Car[] {
+  const { n: turn, rests } = whose, size = localGridSize - rides.length
   let state = (Math.imul(turn + 1, 2654435761) ^ tracks.reduce((n, id) => Math.imul(n, 31) + id.length * 7 + id.charCodeAt(id.length - 1), 624)) >>> 0
   const roll = () => { state = (Math.imul(state, 1664525) + 1013904223) >>> 0; return state / 4294967296 }
   for (let i = 0; i < 4; i++) roll()

@@ -40,6 +40,9 @@ export interface MenuWorld {
   wink(side: -1 | 1): void
   answer(strength: number): void   // a setting changed, 0 to 1
   plate(): void               // the driver or the plate changed
+  /** Behind the new menus (src/shore) the picture lives on, and is parked while the game's own covers it. */
+  rest(on: boolean): void
+  readonly el: HTMLElement
   activeWork(): number        // rAF loops, timers and running animations the world owns; 0 when hidden (checks read it)
 }
 
@@ -119,6 +122,15 @@ export function mountWorld(before: HTMLElement, cue: Cue): MenuWorld {
     wink() { /* Lane B: the lamp on that side winks. */ },
     answer() { /* Lane B: the lamp and underglow bloom by the size of the change. */ },
     plate() { /* The rig reads --title-plate from the document element; Lane B flips it on. */ },
+    rest(on) {
+      if (view !== 'sharp') return
+      if (on) rig.pause()
+      else {
+        rig.resume()
+        rig.startIdle()
+      }
+    },
+    el,
     activeWork() { return rig.work() },
   }
   return world

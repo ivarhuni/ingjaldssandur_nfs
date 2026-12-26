@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { FogExp2, Group, Line3, Mesh, Raycaster, Scene, Vector3 } from 'three'
 import { cars, makeTune } from '../src/cars'
+import { closing } from '../src/closing'
 import { sceneActs, sceneCues, sceneFaults, sceneLines, worldLight } from '../src/cutscene'
 import { makeView } from '../src/cutscene-camera'
 import { CutscenePlayer } from '../src/cutscene-player'
@@ -25,6 +26,8 @@ import { plateWords } from '../src/saga-plate'
 import { SagaBeats } from '../src/saga-beats'
 import { beatsA1 } from '../src/saga-beats-a1'
 import { gradeUniforms } from '../src/grade'
+import { farmSurface, nightFill, roomAtNight } from '../src/farm-surface'
+import { activateGraphics, holdGraphics } from '../src/graphics'
 import { makeSky } from '../src/sky'
 import { Story } from '../src/story'
 import { storyBook } from '../src/story-book'
@@ -173,7 +176,13 @@ test('the spring dissolve replaces the real night sky through the chase, even af
   turf.name='ÍslandsDEM | valley floor and basalt plateaus'
   assert.ok(!Array.isArray(turf.material))
   const key=turf.material.customProgramCacheKey(),compile=turf.material.onBeforeCompile
-  world.add(ctx.root,night.root,turf)
+  // A wall of Brekka as Medium builds it: at midnight it keeps a little of the light from all sides, and that is blue.
+  const back=holdGraphics()
+  activateGraphics({quality:'medium'})
+  const paint=farmSurface('aurora'),wall=()=>(paint.userData.farm.farmFill.value as Vector3).toArray()
+  back()
+  const dark=roomAtNight.map(c=>c*nightFill),bright=[nightFill,nightFill,nightFill]
+  world.add(ctx.root,night.root,turf,new Mesh(turf.geometry,paint))
   const savedGrade=gradeUniforms.gradeMap.value
 
   const player=new CutscenePlayer(ctx,scene,set,{framing:framing('sheep'),seen:false})
@@ -182,6 +191,7 @@ test('the spring dissolve replaces the real night sky through the chase, even af
   assert.ok(fog.density>.02)
   assert.ok(turf.material.customProgramCacheKey().endsWith('-season-valley'))
   assert.equal(gradeUniforms.gradeMap.value?.name,'Grade · aurora winter')
+  assert.deepEqual(wall(),dark)
   player.frame(21.75)
   const sun=world.getObjectByName('Daylight')!
   assert.ok(sun.visible&&!night.root.visible)
@@ -189,14 +199,21 @@ test('the spring dissolve replaces the real night sky through the chase, even af
   assert.equal(turf.material.customProgramCacheKey(),key)
   assert.equal(turf.material.onBeforeCompile,compile)
   assert.equal(gradeUniforms.gradeMap.value?.name,'Grade · day')
+  assert.deepEqual(wall(),bright,'the walls stand in the spring too')
   player.frame(11)
   assert.ok(!sun.visible&&night.root.visible)
+  assert.deepEqual(wall(),dark)
   assert.equal(fog.density,night.density)
   assert.ok(turf.material.customProgramCacheKey().endsWith('-season-valley'))
   player.frame(25)
   assert.ok(sun.visible&&!night.root.visible)
+  assert.deepEqual(wall(),bright)
   player.frame(8.22)
+  assert.deepEqual(wall(),dark)
+  player.frame(24)
+  assert.deepEqual(wall(),bright)
   player.dispose()
+  assert.deepEqual(wall(),dark,'and whoever leaves in the spring leaves the night behind')
   assert.equal(turf.material.onBeforeCompile,compile)
   assert.equal(turf.material.customProgramCacheKey(),key)
   assert.equal(gradeUniforms.gradeMap.value,savedGrade)
@@ -378,7 +395,8 @@ test('the guided sheep drive clears the gate, passes the closing gate and saves 
     }
   }
   for(let i=0;i<2400&&!ends;i++){
-    if(field.sagaBusy){
+    // The gate falls to in the seconds in which the page ends (closing.ts): nobody presses then.
+    if(field.story.phase==='outro'&&holds<closing/.05-1){
       holds++
       // Without a picture to stand in there is no way in this scene; in the game it is hidden with the hud.
       assert.ok(!ctx.root.getObjectByName('The way')?.visible)
@@ -392,7 +410,7 @@ test('the guided sheep drive clears the gate, passes the closing gate and saves 
     if(o.name==='Hlið'||o.name==='Hlið · löm')assert.equal(Math.abs(o.rotation.y),0,'pen closed')
   })
   assert.deepEqual(heard,['thunk'])
-  assert.ok(holds>=79&&holds<=82,holds+' held frames')
+  assert.ok(holds>=35&&holds<=36,holds+' held frames')
   assert.equal(ends,1)
   field.dispose()
 })

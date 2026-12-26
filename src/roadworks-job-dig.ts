@@ -15,8 +15,8 @@ import type { Step, Work, Works } from './roadworks-works'
 /** Where it stands, and the boulders: metres along the site and across it. */
 export const digAt = { u: 10.6, v: 11.0 } as const
 const bouldersAt = [{ u: 17.6, v: 13.2, wide: .95, deep: .82, tall: .8, column: .7, seed: 7 }, { u: 16.9, v: 9.5, wide: .9, deep: .8, tall: .78, column: .7, seed: 25 }] as const
-/** It is a heavy machine and takes its time. */
-const calm = .53
+/** It is a heavy machine and takes its time, but no bucket keeps a child waiting for twenty seconds. */
+const calm = .68
 /** How far to both sides it digs, and how much further it reaches for a piece of rock; round to the lorry it swings over the right. */
 const arc = [-.40, .52] as const, spare = .7, round = 1.95
 

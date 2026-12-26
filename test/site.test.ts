@@ -30,13 +30,16 @@ function build(dir: string, media: string, ...extra: string[]) {
   return { out, result, html: result.status === 0 ? readFileSync(join(out, 'index.html'), 'utf8') : '' }
 }
 
-const films = ['dalurinn', 'allt-i-botn', 'heim-i-hlad', 'hjolfor', 'ljosin-i-dalnum']
+const films = ['moka-fjarhusin', 'dalurinn', 'allt-i-botn', 'heim-i-hlad', 'hjolfor', 'ljosin-i-dalnum']
 
-test('the page shows the five films made on 24 December 2026 and no earlier one', () => {
+test('the page shows Moka fjárhúsin first, then the five films made on 24 December 2026, and no earlier one', () => {
   const main = section(page, 'stiklur')
   assert.deepEqual(slots(main), films)
   assert.deepEqual(slots(page), films)
   assert.doesNotMatch(page, /safn|Eldri stiklur|Earlier trailers/)
+  assert.match(main, /data-slot="moka-fjarhusin"[^>]*data-poster-at="38\.9"/)
+  assert.match(main, /data-title="Moka fjárhúsin"/)
+  assert.match(main, /data-en="The new adventure · Mucking Out">Nýja ævintýrið</)
   assert.match(main, /data-slot="dalurinn"[^>]*data-poster-at="14\.13"/)
   assert.match(main, /data-title="Dalurinn"/)
   assert.match(main, /data-en="The whole game · The Valley">Leikurinn allur</)
@@ -70,6 +73,7 @@ test('the page shows the five films made on 24 December 2026 and no earlier one'
 
 // The song each film was cut to, by its id on the release playlist, and the credit its tile shows.
 const trailerSongs: Record<string, [id: string, credit: string]> = {
+  'moka-fjarhusin': ['lax', 'Xzibit · LAX'],
   dalurinn: ['riders-on-the-storm', 'Snoop Dogg feat. The Doors · Riders on the Storm'],
   hjolfor: ['back-on-a-mission', 'Cirrus · Back on a Mission'],
   'ljosin-i-dalnum': ['switch-twitch', 'Fluke · Switch/Twitch'],
@@ -134,7 +138,7 @@ test('the race items carry the names the game gives them, in both languages', ()
   } finally { setLanguage('en') }
 })
 
-test('without films all five posters wait, and the six download buttons target the chosen tag', () => withTemp(dir => {
+test('without films all six posters wait, and the six download buttons target the chosen tag', () => withTemp(dir => {
   const media = join(dir, 'media')
   mkdirSync(media)
   const { result, html, out } = build(dir, media)
@@ -154,7 +158,7 @@ test('without films all five posters wait, and the six download buttons target t
 }))
 
 const tools = ['ffmpeg', 'ffprobe', 'cwebp'].every(tool => spawnSync(tool, ['-version'], { stdio: 'ignore' }).error === undefined)
-test('five films build in 720p with posters, durations, local links and the Icelandic subtitle track', { skip: !tools && 'needs ffmpeg, ffprobe and cwebp' }, () => withTemp(dir => {
+test('six films build in 720p with posters, durations, local links and the Icelandic subtitle track', { skip: !tools && 'needs ffmpeg, ffprobe and cwebp' }, () => withTemp(dir => {
   const media = join(dir, 'media')
   mkdirSync(media)
   const source = join(dir, 'film.mp4')

@@ -7,6 +7,7 @@ import {mkdirSync,readFileSync} from 'node:fs'
 import {inviteClipboard} from '../desktop/lan.cjs'
 import assert from 'node:assert/strict'
 import {layoutAudit} from './layout-audit.mjs'
+import { inHand, rowOf } from './menu-rows.mjs'
 const out=(process.env.SANDUR_ROOM_CHECK_DIR || '.studio/room-check')+'/'
 mkdirSync(out,{recursive:true})
 const server=await createServer({root:process.cwd(),cacheDir:out+'vite',server:{host:'127.0.0.1',port:0,hmr:false,watch:null},logLevel:'error'})
@@ -72,7 +73,7 @@ await page.addInitScript(({code,preload})=>{
   window.packet=state=>emit({type:'state',round:1,state})
 }, {code,preload:readFileSync('desktop/preload.cjs','utf8')})
 const ctl=id=>page.locator('[data-lan="'+id+'"]').first()
-const action=id=>page.locator('[data-act="'+id+'"]').first()
+const action=id=>page.locator(rowOf(id)).first()
 const button=index=>page.evaluate(async i=>{
   const b=navigator.getGamepads()[0].buttons[i]
   for(const v of [1,0]){
@@ -281,7 +282,7 @@ try{
     assert.equal(await page.locator('.lan-results .wind-badge').count(),2)
     assert.match(await page.locator('.lan-results h3').textContent(),/Samkomuhúsið/)
     assert.match(await page.locator('.lan-results li:last-child').textContent(),/63%/)
-    assert.equal(await page.evaluate(()=>document.activeElement.dataset.act),'room-wait')
+    assert.equal(await page.evaluate(inHand),'room-wait')
     const target=act=>page.waitForFunction(expected=>document.activeElement?.dataset.act===expected,act)
     // On the results a child's ordinary confirm or back action must not drop
     // the connection. Even a second back press should simply close the prompt.
@@ -294,7 +295,7 @@ try{
     await target('field-exit')
     await page.keyboard.press('Enter')
     await target('room-stay')
-    assert.equal(await page.evaluate(()=>document.activeElement.dataset.act),'room-stay')
+    assert.equal(await page.evaluate(inHand),'room-stay')
     if(lang==='is')await capture('stay',390,844)
     await page.keyboard.press('Enter')
     await target('room-wait')

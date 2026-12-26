@@ -226,7 +226,7 @@ export function blownLand(source: string, pressed = false) {
     // Where one can walk the snow covers everything. Blades and tussocks that just came through looked like hairs and stains on it. Steeper ground lets go of it in patches, never blade by blade. Rock and ribs swept by the wind stay as they were.
     [seams.lies, `float whole = smoothstep(.90,.965,up.y) * (1. - stony) * (1. - wall);
         lay += .24 * whole;
-        catches = mix(catches,smoothstep(.50,.80,up.y + .20 * (small.r - .5)),(1. - stony) * (1. - wall));
+        catches = mix(catches,smoothstep(mix(.30,.50,mount),mix(.56,.80,mount),up.y + .20 * (small.r - .5)),(1. - stony) * (1. - wall));
         ${seams.lies}`],
     // What a plough keeps open is snow packed hard over gravel: grey, a little darker where the wheels go, with stones in it. Bare gravel there was a black line by night.
     [seams.roads, '* (1. - roads.x * (.20 + .10 * roads.y + .20 * smoothstep(.50,.80,small.b)));'],

@@ -27,6 +27,8 @@ import { BirdRig, wings, type Bird } from './wing'
 export interface Setting { track: Track; light: SkyLight; winter: boolean; farm: T.Object3D; still: readonly T.Object3D[]; mode: 'race' | 'tour' | 'field' }
 
 const place = new T.Vector3(), nose = new T.Vector3(), none: readonly BallState[] = []
+/** From so many metres on nobody can see that an animal moves twenty times a second and not with every picture. */
+const distant = 130, beat = .045
 
 /** Seven horses in at least five colours. */
 function sevenOf(seed: number) {
@@ -45,6 +47,7 @@ export class Wildlife {
   readonly places: number[] = []
   /** The horses in their field. */
   readonly drove?: Drove
+  private droveDue = 0
   /** Seals on the rocks near the mouth of the river, and a whale off the shore, on the courses that run there. */
   readonly seals?: Seals
   readonly whale?: Whale
@@ -115,7 +118,10 @@ export class Wildlife {
     if (drove) {
       let seen = Infinity
       for (const e of eyes) for (const { body } of drove.horses) seen = Math.min(seen, Math.hypot(e.x - body.x, e.z - body.z))
-      if (seen > 380) { if (drove.stirred) drove.reset() } else drove.step(dt, cars)
+      if (seen > 380) { if (drove.stirred) drove.reset() } else {
+        this.droveDue += dt
+        if (seen < distant || this.droveDue >= beat) { drove.step(this.droveDue, cars); this.droveDue = 0 }
+      }
       this.horses!.update(dt, eyes, this.ground)
     }
     if (this.seals) {
@@ -136,7 +142,10 @@ export class Wildlife {
       for (const e of eyes) seen = Math.min(seen, Math.hypot(e.x - fold.x, e.z - fold.z))
       // Out of sight they are back where they belong, ready for the next lap.
       if (seen > 330) { if (fold.stirred && cars.every(c => Math.hypot(c.x - fold.x, c.z - fold.z) > 120)) fold.reset(); continue }
-      fold.step(dt, cars)
+      fold.due += dt
+      if (seen > distant && fold.due < beat) continue
+      fold.step(fold.due, cars)
+      fold.due = 0
     }
     this.herd?.update(dt, eyes, this.ground)
     for (const party of this.parties) if (eyes.some(e => Math.hypot(e.x - party.x, e.z - party.z) < party.reach)) party.step(dt)

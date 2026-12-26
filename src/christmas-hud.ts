@@ -130,7 +130,7 @@ export class ChristmasHud {
     strip.title(phase==='intro'?'Brekka':play.arrival&&lit?christmasStops[lit-1].name:play.stop.name)
     // What was begun is heard to its end when they drive off.
     plate.frame(dt)
-    if(view==='drive'||view==='game')plate.quiet()
+    if(view==='drive'||view==='game'||view==='finale')plate.quiet()
     else plate.tell(line.speaker,line.text,{clip:'host-christmas-'+(phase==='intro'?'':phase+'-')+(line.clip+1),radio:!!hostCall('christmas',phase,line.clip)})
     // At a house the held key lights the bulbs, on the road it drives.
     const game=phase==='game'

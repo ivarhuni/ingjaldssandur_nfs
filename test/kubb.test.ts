@@ -21,6 +21,12 @@ function storage(initial:string|null=null) {
     setItem:(key:string,value:string)=>{assert.equal(key,kubbKey);initial=value},
   }
 }
+test('begun anew is begun anew, also for whoever leaves in the introduction, and the best stays',()=>{
+  const round=100*king+300, s=storage(JSON.stringify({round:2,score:2*round,best:3*round}))
+  assert.equal(new KubbMatch(true,s).round,2)
+  new KubbMatch(false,s)
+  assert.deepEqual(readKubb(s),{round:0,score:0,best:3*round})
+})
 function playRound(m:KubbMatch,fps=60,misses=0) {
   m.advance()
   for(let i=0;i<fps && !m.ready;i++)m.update(1/fps,idle)
@@ -236,7 +242,8 @@ test('the real field tips the timber, says each line once and pays out once, wit
     }
     assert.equal(end,1)
     assert.ok(early,'the key is shown until the first throw')
-    assert.equal(words.size,4)
+    // The last word goes on over the leap, so the kit says it (closing.test.ts).
+    assert.equal(words.size,3)
     assert.deepEqual(notes,[392,523.25,392,523.25,392,523.25])
     // Twelve of theirs, three kings, and what the neighbours knocked over.
     assert.ok(rattles>=15 && rattles<=27)

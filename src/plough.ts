@@ -2,7 +2,7 @@ import { MathUtils, Vector3 } from 'three'
 import type { FieldContext, FieldMode } from './field'
 import { GlassPlate, GlassStrip, GoKey, MateKey } from './glass'
 import { tr } from './i18n'
-import { ploughClip, PloughPlay, ploughOutro, ploughTuning, routeInto, type PloughEvent, type PloughInput, type RoutePoint } from './plough-play'
+import { ploughClip, ploughLines, PloughPlay, ploughTuning, routeInto, type PloughEvent, type PloughInput, type RoutePoint } from './plough-play'
 import { clearFinish } from './plough-road'
 import { PloughWorld, roadTop } from './plough-world'
 import { roofHorn } from './plough-horn'
@@ -16,6 +16,7 @@ import { dialOf } from './speedo'
 import type { WayGoal } from './way'
 import { rideGuide } from './way-ride'
 import { hornPicture } from './trailride-hud'
+import { farewell } from './closing'
 
 export { readPlough } from './plough-play'
 export const ploughTitle=()=>tr('Lights at Sæból','Ljósin á Sæbóli')
@@ -221,20 +222,20 @@ export class Plough implements FieldMode {
     this.hud.update(dt,this.honked===this.clock)
     this.guide.update(dt,{x,z,yaw,speed,steer:run.steer,impact:run.impact,recovered,nitro:undefined,boosting:false},this.goal,play.phase==='drive')
     let fov=56
+    // On a visit the cut to Bettý comes the moment they stand.
+    if(play.arriving&&!play.outro.lookBack)ctx.kit?.filming()
     if(play.phase==='outro') {
       // First the look back up the valley from behind the yard: every lamp
       // he lit burns in a line along the lane he opened, the tractor in the
-      // foreground. Then Bettý at her switch, then the yard and the church.
-      // Three pictures, one cut after the other: a lens that flew between
-      // them had the tree and the tractor against the glass on its way. The
-      // tractor stands whole and clear above the caption strip in each.
-      // When she has her spare wheel to give away, the lens stays with her.
+      // foreground. Then Bettý at her switch. A cut between the two: a lens
+      // that flew had the tree and the tractor against the glass on its way.
+      // On a visit it is only her: the lights come on, and they dance.
       this.shot+=dt
-      const church=this.world.churchAt,scene=this.shot<ploughOutro.lookBack?0:play.wheel||this.shot<ploughOutro.tree?1:2
+      const church=this.world.churchAt,{lookBack}=play.outro
       // Said well before the first cut, once the lens has flown here: a film
       // that is announced in the frame of its cut is hidden behind a wipe.
       if(this.shot>1)ctx.kit?.filming()
-      if(!scene) {
+      if(this.shot<lookBack) {
         const route=play.route,end=routeInto(route,route.length,this.look)
         const ex=end.x,ez=end.z
         const back=routeInto(route,route.length-70,this.look)
@@ -244,26 +245,17 @@ export class Plough implements FieldMode {
         l=Math.hypot(cx,cz)||1
         cx=cx/l+ux;cz=cz/l+uz
         l=Math.hypot(cx,cz)||1
-        const t=this.shot/ploughOutro.lookBack,e=t*t*(3-2*t),far=22-3*e
+        const t=this.shot/lookBack,e=t*t*(3-2*t),far=22-3*e
         const px=ex+cx/l*far,pz=ez+cz/l*far
         eye.set(px,h+4.6-.8*e,pz)
         aim.set(back.x,ctx.ground(back.x,back.z)-3,back.z)
         fov=50
-      } else if(scene===1) {
+      } else {
         // Bettý on the step of her own door, her hand on the switch.
         const {bettyFigure:b}=this.world
         eye.copy(b.eye)
         aim.copy(b.aim)
         fov=46
-      } else {
-        // Then up and back over the ploughed road: the last lamps lead the
-        // eye into the yard, to the tree, the house and the church strings.
-        const t=Math.min(1,Math.max(0,this.shot-ploughOutro.tree)/5.4),e=t*t*(3-2*t)
-        // Left of the tractor, so that the way to the people before it is free.
-        const tree=this.world.tree,back=17+e*4,left=7+e*13
-        eye.set(x-dx*back+dz*left,h+4.2+e*4,z-dz*back-dx*left)
-        aim.set(MathUtils.lerp(tree.x,church.x,.45),h+.2-e*1.2,MathUtils.lerp(tree.z,church.z,.45))
-        fov=54
       }
       this.bearing=yaw
     } else {
@@ -287,7 +279,10 @@ export class Plough implements FieldMode {
     this.clock+=dt
     this.ringing=play.calling
     play.update(dt,input as PloughInput)
-    for(const e of play.events)this.react(e)
+    for(const e of play.events) {
+      this.react(e)
+      if(e.type==='parked'&&!play.wheel)farewell(ctx.kit,{id:ploughClip(ploughLines.w2),line:ploughLines.w2})
+    }
     if(input.item && play.phase==='drive' && ctx.second?.() && this.clock-this.honked>1) {
       this.honked=this.clock
       ctx.horn?.('tractor')

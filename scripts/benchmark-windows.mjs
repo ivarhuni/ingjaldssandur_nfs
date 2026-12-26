@@ -77,6 +77,7 @@ import { cacheSizes } from './benchmark-cache.mjs'
 import { acrossRetries, cpuThrottle, gameGpuProcesses, presentMonArgs, processQuery, recordBuffer, recoveryResult,
   recoveryVerdict, stopScript, presentMonResult } from './benchmark-capture.mjs'
 import { driveDescent } from './drive-descent.mjs'
+import { rowOf } from './menu-rows.mjs'
 
 const arg = (name, fallback) => process.argv.find(a => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback
 const flag = name => process.argv.includes(`--${name}`)
@@ -283,7 +284,7 @@ async function sample(page, duration, route) {
 
 async function enter(page, route) {
   const click = async id => {
-    await page.locator(`[data-act="${id}"]`).first().click()
+    await page.locator(rowOf(id)).first().click()
     // A mode with a second local seat asks for the player count first.
     if (['cup', 'race', 'map', 'story', 'arena'].includes(id) && await page.evaluate(() => document.body.dataset.screen === 'players'))
       await page.locator('[data-act="players-1"]').click()
@@ -617,7 +618,7 @@ try {
             const speed = document.querySelector('[data-speed]')
             if (document.body.dataset.screen === 'race') document.querySelector('[data-act="pause"]').click()
             const start = performance.now()
-            document.querySelector('[data-act="restart"]').click()
+            document.querySelector('[data-act="restart"], #shore [data-row="restart"]').click()
             while (speed.isConnected && performance.now() - start < 5000) await new Promise(r => requestAnimationFrame(r))
             if (speed.isConnected) throw Error('No restart')
             await new Promise(r => requestAnimationFrame(r))

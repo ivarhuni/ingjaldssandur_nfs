@@ -38,8 +38,10 @@ import { flatFromFirstCorner } from './first-corner'
 import type { NextRace } from './next-race'
 import { RivalDraft } from './rival-draft'
 import { stockRivals } from './rival-store'
+import { shorten } from './paint-short'
+import { StartDraft } from './start-draft'
 import { dispose } from './scene-assets'
-import { Valleys, type Valley, type ValleyPlan } from './valley'
+import { linkSteps, Valleys, type Valley, type ValleyPlan } from './valley'
 import { homeFilm } from './show/camera-moves'
 import type { Director } from './show/director'
 import { ShowArt } from './show/show-art'
@@ -54,7 +56,7 @@ import { raceGlows } from './race-glows'
 import { dressForLamps } from './night-surfaces'
 import { bonnetHalos } from './rival-glow'
 import { aimHeadlights, headlightsOff, lampOwner, lampPower, lampsOver, MainBeam, setNight, shadeHeadlights } from './vehicle-light'
-import { buildOf, GarageAhead, link, order, ring } from './garage-ready'
+import { buildKey, buildOf, GarageAhead, link, order, ring } from './garage-ready'
 import { makeVehicle, vehicleSteps } from './vehicle'
 import { Cockpit, type CockpitFrame } from './cockpit'
 import type { Song } from './cockpit/instruments'
@@ -90,7 +92,7 @@ import { brekkaLane, descentDrives } from './descent-drives'
 import { lightVolumes, volumes } from './volume-atlas'
 import { groundUniforms, hangMaterials, materialsReady } from './material-library'
 import { SplitStencil, SplitViews } from './split-views'
-import { halves, seam, splitTune, type SplitChoice } from './split-layout'
+import { halves, seam, shifted, splitTune, type SplitChoice, type SplitFrame } from './split-layout'
 import { fieldLens } from './story-impacts'
 import { earAt, grazing } from './ear'
 import { flockPlaces } from './flock-places'
@@ -120,18 +122,25 @@ import { windOverGround } from './ground-drift'
 import { skyBank } from './aerial-fog'
 import { dimForFog, hushLamps, ridgeFog } from './ridge-fog'
 import { valleyFog } from './valley-fog'
-import { anchorLandscape, makeWorld, rewindSun, updateWorld } from './world'
+import { anchorLandscape, rewindSun, updateWorld, worldSteps } from './world'
 import { runwayFeathers } from './runway-feathers'
 import { TrickSigns } from './trick-signs'
 import { trickPlaces } from './race-tricks'
 import { trickRise } from './trick-pose'
 import { StarLiftArt } from './star-lift-art'
 import { DriftKiteArt } from './drift-kite-art'
-import { makeScenery } from './scenery'
+import { scenerySteps } from './scenery'
 import * as street from './road'
 import { RoadLights } from './road-reflections'
 import { captureSky, valleyReflections } from './valley-reflections'
-import { makeSky, applySkyLighting, type SkyLight } from './sky'
+import { laySteps } from './meadow-lay'
+import { linkAhead, linked, linkRace } from './link-ahead'
+import { aheadLater, aheadNow, aheadSteps, begun as inSlices, notAhead } from './ahead'
+import { advance, drain, type Steps } from './steps'
+import { skinStack } from './cockpit/skins'
+import { pictureSteps, uploadSteps } from './upload-ahead'
+import { placeAhead } from './yard-skins'
+import { applySkyLighting, skySteps, type SkyLight } from './sky'
 import { clearPark, parkMachines } from './machine-shots'
 import type { Car, Track, Tune, Vehicle, VehicleModel, TrackFrame } from './types'
 import { localGridSize, type Race } from './race'
@@ -162,6 +171,7 @@ export class Stage {
   private linking?:Set<T.Material>
   private visited = new Set<Track>()
   private tourTrack?: Track
+  private visiting?: Steps<void>
   // The stencil buffer cuts the dynamic split's diagonal regions (split-views.ts).
   private canvas = new T.WebGLRenderer({antialias:false, powerPreference:'high-performance', stencil:true})
   // Optional for the tests that assemble a Stage without its initialisers.
@@ -177,9 +187,10 @@ export class Stage {
   private readonly workshop = new T.Scene()
   // A race drives in the scene of its valley.
   private scene = this.workshop
-  private readonly valleys?:Valleys = new Valleys(this.canvas,this.view,()=>this.environment.texture)
+  private readonly valleys?:Valleys = new Valleys(this.canvas,this.view,()=>this.environment.texture,valley=>{ if(this.sending?.valley===valley) this.callOff() })
   private valley?:Valley
   private readonly rivals = new RivalDraft()
+  private readonly draft = new StartDraft()
   // The still landscape as one flat table, shared by each view and the sun.
   private frameList?:FrameList
   private environment:T.WebGLRenderTarget
@@ -216,7 +227,7 @@ export class Stage {
   private surroundings?:[Surroundings?,Surroundings?]
   private mirrored?:[T.Object3D?,T.Object3D?]
   private revealing = false
-  private sky?:ReturnType<typeof makeSky>
+  private sky?:Valley['sky']
   private shadows?:Shadows
   private world?:T.Group
   private rain?:ReturnType<typeof makeRain>
@@ -332,11 +343,48 @@ export class Stage {
   private fieldStencil?:SplitStencil
   private paintedRevision = -1
   get stale() {return this.still!=='none' && this.paintedRevision!==this.resizeCount}
-  /** again: somebody else has drawn over it. */
-  repaint(again=false) {
+  /** Pixels at the left that a menu lies over: two people have their pictures beside it. */
+  private inset=0
+  setInset(left:number) {
+    if(left===this.inset) return
+    this.inset=left
+    if(this.still==='split' || this.still==='field-pair') this.paintedRevision=-1
+  }
+  /** How the resting picture of two people is cut, for the names a menu writes on it. spots: where their cars stand in a picture they share, in percent. */
+  get paired():SplitFrame&{spots?:{x:number,y:number}[]}|undefined {
+    const {split,still}=this, sides:SplitFrame['anchors']=[{x:25,y:50},{x:75,y:50}]
+    if(still==='field-pair') {
+      const frame=this.stillFieldFrame, w=frame?.choice==='dynamic' ? frame.w : 1
+      return {choice:frame?.choice ?? 'stack',state:w ? 'split' : 'merged',w,angle:frame?.angle ?? 0,anchors:sides}
+    }
+    if(still!=='split' || !split) return
+    if(!split.live || !split.frameState) return {choice:split.choice==='stack' ? 'stack' : 'side',state:'split',w:1,angle:0,anchors:sides}
+    if(!split.merged) return split.frameState
+    const left=100*split.left/this.canvas.domElement.width
+    return {...split.frameState,spots:[0,1].map(i=>{
+      const at=up.copy(this.vehicles[i].root.position).project(split.camera)
+      return {x:left+(at.x+1)/2*(100-left),y:(1-at.y)*50}
+    })}
+  }
+  /** The first driver's car in the race that stands still, and one picture of it through a lens of the menu's own (src/shore/sea-lens.ts). */
+  get subject() {
+    const {liveRace,vehicles:[car],still}=this
+    return liveRace && car && (still==='race' || still==='split') ? {root:car.root,long:liveRace.player.halfLength,wide:liveRace.player.halfWidth} : undefined
+  }
+  get eye() { return this.view }
+  get standing() { return this.liveRace }
+  look({eye,target,fov}:{eye:T.Vector3,target:T.Vector3,fov:number}) {
+    const {view}=this, {aspect}=view
+    view.aspect=window.innerWidth/Math.max(1,window.innerHeight)
+    this.drawPhoto(eye,target,fov)
+    view.aspect=aspect
+    this.paintedRevision=this.resizeCount
+  }
+  /** again: somebody else has drawn over it. dt: the lens is on its way to another place; the race itself stands still. */
+  repaint(again=false,dt=0) {
     if(!this.stale && !(again && this.still!=='none')) return
-    if(this.still==='split') this.drawSplit(this.stillFirst!,this.stillSecond!,0)
-    else if(this.still==='race') this.drawRace(this.stillFirst!,0)
+    if(this.still==='split') this.drawSplit(this.stillFirst!,this.stillSecond!,dt)
+    else if(this.still==='race') this.drawRace(this.stillFirst!,dt)
     else if(this.still==='field-pair') this.drawFieldPair(...this.stillPair!,0,undefined,this.stillFieldFrame)
     else {
       this.landscapeView(this.stillEye!,this.stillTarget!,this.stillFov,0,this.stillSpeed)
@@ -441,6 +489,9 @@ export class Stage {
     }
     this.still='none'
     this.stillFirst=this.stillSecond=undefined
+    const {visiting}=this
+    this.visiting=undefined
+    visiting?.return()
     if(this.mode==='off') return
     // Nobody's lamps burn in a menu, and no car is held for them.
     headlightsOff()
@@ -554,7 +605,7 @@ export class Stage {
     if(this.mode!=='garage') {
       this.stop()
       activateGraphics(this.p)
-      void hangMaterials(this.canvas)
+      void this.hang()
       this.applyGraphics()
       this.mode = 'garage'
       this.programs?.settle()
@@ -583,8 +634,7 @@ export class Stage {
       this.aimZ = this.aimY = 0
     }
     // Changing panels or bottle calibration doesn't replace any meshes.
-    const key = [car.id,tune.kit,tune.paint,tune.accent,tune.wing,tune.neon,
-      tune.spoiler,tune.rim,tune.finish,tune.tyres,tune.cab].join('/')
+    const key = buildKey(car,tune)
     if(this.garageNext) {
       if(key===this.garageNext.key) return
       // Somebody flips on: this one never comes in.
@@ -701,10 +751,10 @@ export class Stage {
       return around.stand(this.scene,car,this.barn?.room)
     }
     const at=car.getWorldPosition(standing)
-    const paint=()=>around.follow(this.scene,at,[car],least<3600)
-    // Keep lamp reflections intact on a full-size or merging view.
-    // Only two separate panes borrow the distant bodies for the paint.
-    const draw=()=>this.grid && this.split?.w===1 ? this.grid.reflect(at,paint) : paint()
+    // Two halves share what a frame may spend on shapes that are still to be made.
+    const paint=()=>around.follow(this.scene,at,[car],least<3600,this.split ? .2 : .4)
+    // Rivals wear their one-piece bodies in the paint.
+    const draw=()=>this.grid ? this.grid.reflect(paint) : paint()
     if(this.meadow) this.meadow.without(draw)
     else draw()
   }
@@ -760,8 +810,9 @@ export class Stage {
   }
   private enterValley(plan:ValleyPlan) {
     this.stop()
+    this.callOff()
     activateGraphics(this.p)
-    void hangMaterials(this.canvas)
+    void this.hang()
     this.applyGraphics()
     lampField.everybody=false
     const valley = this.valley = this.valleys!.open(plan), {light} = plan
@@ -815,11 +866,23 @@ export class Stage {
     this.scene.add(this.life.root)
     if(this.life.places.length) grazing(this.life.places)
   }
-  private landscape(track:Track, light:SkyLight, mode:'race'|'tour'|'field', rivals=false, winter=this.p.winter, prizes?:Prizes, without?:string) {
+  private landscape(track:Track, light:SkyLight, mode:'race'|'field', rivals=false, winter=this.p.winter, prizes?:Prizes, without?:string) {
     if(mode==='race') return this.enterValley(this.planValley(track,light,rivals,prizes,winter))
-    this.stop(this.mode==='tour' && mode==='tour')
+    this.stop()
+    this.makeRoom()
+    drain(this.landscapeSteps(track,light,mode,rivals,winter,without))
+  }
+  /** An adventure, a film or free roam begins: the valley and the cars that wait for a race leave memory and card. The next menu makes them again in its idle time. */
+  private makeRoom() {
+    this.callOff()
+    // The new scene draws with many of the same programs: none is linked twice.
+    this.programs?.holdMore()
+    this.valleys?.clear()
+    stockRivals.clear()
+  }
+  private *landscapeSteps(track:Track, light:SkyLight, mode:'tour'|'field', rivals=false, winter=this.p.winter, without?:string):Steps<void> {
     activateGraphics(this.p)
-    void hangMaterials(this.canvas)
+    void this.hang()
     this.applyGraphics()
     this.mode = mode
     if(mode==='tour') this.programs?.settle()
@@ -828,14 +891,14 @@ export class Stage {
     this.scene.background = null
     applySkyLighting(this.scene,track,light,winter)
     this.lightSmoke(light)
-    const sky = this.sky = makeSky(track,light,winter)
+    const sky = this.sky = yield* skySteps(track,light,winter)
     sky.lend(this.scene.fog = new T.FogExp2(sky.fog,sky.density))
     setGrade(light,winter)
     // The sea and the bodywork use the same sky exposure. Only the
     // coastal tour stop needs a probe of its own.
     if (mode==='field') this.reflected=valleyReflections(this.canvas,sky.root,track,rivals?light:undefined,
       this.scene.environmentIntensity,fieldHorizon(track))
-    else if (track.id==='saebol') this.tourSky = captureSky(this.canvas,sky.root)
+    else if (track.id==='saebol') this.tourSky = yield* captureSky(this.canvas,sky.root)
     // The outdoor sky was already convolved for vehicle paint. Let the
     // valley's standard materials share that light instead of the workshop.
     if(this.reflected?.outdoor) {
@@ -855,23 +918,33 @@ export class Stage {
     lampField.wanted=false
     // Set up the final light counts and shadow mode before linking.
     this.shadows=new Shadows(this.canvas,this.scene,this.p,light,track,sky.clouds)
-    const road = this.road = street.makeRoad(track,light,undefined,undefined,winter)
+    yield
+    const road = this.road = yield* street.roadSteps(track,light,undefined,undefined,winter)
     // Start only the shared surface programs. While the driver links them,
     // the CPU can still place grass, stones, buildings and the starting grid.
-    const warm = this.visited.has(track) ? undefined : (surfaces:T.Group) => {
+    const {canvas,view,scene} = this, shadows = this.shadows
+    const warm = this.visited.has(track) ? undefined : function*(surfaces:T.Group):Steps<void> {
       applySeason(surfaces,light,winter,mode==='field')
       applySeason(road.pavement,light,winter)
       if(mode==='field') for(const part of [surfaces,road.pavement]) dressForLamps(part,light,true)
-      this.shadows!.prepare(surfaces)
-      this.shadows!.prepare(road.pavement)
-      this.canvas.compile(surfaces,this.view,this.scene)
-      this.canvas.compile(road.pavement,this.view,this.scene)
-      this.canvas.compile(sky.root,this.view,this.scene)
-      this.canvas.getContext().flush()
+      shadows.prepare(surfaces)
+      shadows.prepare(road.pavement)
+      for(const part of [surfaces,road.pavement,sky.root]) {
+        yield
+        linkAhead(canvas,part,view,scene)
+      }
+      canvas.getContext().flush()
     }
-    this.world = makeWorld(track,light,this.reflected?.sky ?? this.tourSky?.texture,warm,winter)
-    const farm=makeScenery(track,light,winter,without)
+    // Its programs are linked before it is whole. Left in between, nobody else knows of it.
+    let begun:T.Group|undefined
+    try {
+      this.world = yield* worldSteps(track,light,this.reflected?.sky ?? this.tourSky?.texture,warm && (surfaces=>warm(begun=surfaces)),winter)
+      begun=undefined
+    } finally { if(begun) dispose(begun) }
+    yield
+    const farm=yield* scenerySteps(track,light,winter,without)
     this.scene.add(sky.root,this.world,road,farm)
+    yield
     grazing(flockPlaces(farm))
     anchorLandscape(this.scene,this.world,farm)
     this.frameList=new FrameList(this.scene,[this.world,farm])
@@ -884,6 +957,8 @@ export class Stage {
     // The bales of all the farms, in one draw. They bring their own winter.
     this.fieldBales=FieldBales.of(farm.userData.rolls ?? [],light,!!winter,terrainFor(track).height)
     if(this.fieldBales) this.scene.add(this.fieldBales.root)
+    if(!winter && standingGrass()) yield* aheadSteps('grass',laySteps(),'the lie of the grass')
+    yield
     this.sow({track,light,winter},[road,this.world,farm])
   }
   private planValley(track:Track, light:SkyLight, rivals:boolean, prizes?:Prizes, winter=this.p.winter):ValleyPlan {
@@ -893,16 +968,62 @@ export class Stage {
   prepareGarage(budgetMs:number) {
     return this.mode!=='garage' || !this.roomShow || !!this.garage && !this.garageNext && !this.roomShow.rolling && (this.garageAhead?.step(budgetMs) ?? true)
   }
-  /** Idle work on the race a menu would start next. True once its valley, its rivals and the item art wait. */
-  prepareRace({track,light,cars,competitive,mine,second,crew}:NextRace, budgetMs:number) {
+  /** The gravel, the grass and the rock keep their plain colours until they are unpacked. */
+  private hang() { return aheadLater('materials',()=>hangMaterials(this.canvas)) }
+  // What could not be made ahead, for which race. Its start makes that itself.
+  private failed?:{race:string, parts:Set<string>}
+  /** Idle work on the race a menu would start next. True once its valley, its rivals and the item art wait, or can only be made by the start. Never throws: nobody has asked for any of it yet. */
+  prepareRace({track,light,cars,competitive,mine,second,crew,winter=this.p.winter}:NextRace, budgetMs:number) {
+    const race=JSON.stringify([track.id,light,competitive,cars.map(car=>car.id),second,winter,graphics(this.p)])
+    if(this.failed?.race!==race) this.failed={race,parts:new Set()}
+    const {parts}=this.failed
+    const ready=(what:string, slice:()=>boolean)=>{
+      if(parts.has(what)) return true
+      try { return slice() } catch(error) {
+        parts.add(what)
+        notAhead(what,error)
+        return true
+      }
+    }
     const prizes=isRacingTrack(track) ? competitive ? 'all' : 'none' : undefined
-    if(!this.valleys!.prepare(this.planValley(track,light,cars.length>1,prizes),budgetMs)) return false
+    const plan=this.planValley(track,light,cars.length>1,prizes,winter)
+    if(!ready('the valley',()=>this.valleys!.prepare(plan,budgetMs))) return false
     const held=holdGraphics()
     activateGraphics(this.p)
-    void hangMaterials(this.canvas)
     try {
-      return (cars.length!==localGridSize || this.rivals.prepare(cars,mine,second,budgetMs,crew)) && prepareItemAtlas(budgetMs)
+      if(!parts.has('materials')) void this.hang().then(went=>{ if(!went) parts.add('materials') })
+      if(!(ready('rivals',()=>cars.length!==localGridSize || this.rivals.prepare(cars,mine,second,budgetMs,crew)) &&
+        ready('picture of the blasts',()=>prepareItemAtlas(budgetMs)) &&
+        ready('what every race shares',()=>this.draft.prepare({track,competitive},!!winter,budgetMs)))) return false
+      if(activeGraphics().shader!=='high') return true
+      if(!ready('surfaces',()=>placeAhead(this.canvas,budgetMs)) || !ready('what the card needs',()=>this.sent(plan,budgetMs))) return false
+      // A start does not wait for these: until they are there the paint does without.
+      shorten(budgetMs)
+      return true
     } finally { held() }
+  }
+  private sending?:{valley:Valley, steps?:Steps<void>}
+  private callOff() {
+    this.sending?.steps?.return()
+    this.sending=undefined
+  }
+  /** Puts what the first picture of the race takes from memory on the card, a slice at a time. */
+  private sent(plan:ValleyPlan, budgetMs:number) {
+    const valley=this.valleys!.waiting(plan)
+    // One that a race has drawn has it all.
+    if(!valley || valley.warm) return true
+    if(this.sending?.valley!==valley) {
+      this.callOff()
+      this.sending={valley,steps:inSlices('card',this.send([valley.scene,...stockRivals.waiting]))}
+    }
+    const {sending}=this
+    if(sending.steps && advance(sending.steps,budgetMs).done) sending.steps=undefined
+    return !sending.steps
+  }
+  private *send(roots:readonly T.Object3D[]):Steps<void> {
+    yield* uploadSteps(this.canvas,roots)
+    yield* pictureSteps(this.canvas,roots)
+    this.canvas.initTexture(skinStack())
   }
   /** The player pressed Start before the menu was done. Keep the loading
    * screen ticking and let input through while the remaining draft runs.
@@ -911,22 +1032,41 @@ export class Stage {
     const {scheduler} = globalThis as {scheduler?:{yield():Promise<void>}}
     if(!scheduler?.yield) return
     const dropped=stockRivals.counts.dropped
-    while(current() && !this.prepareRace(next,12)) {
-      // A missing font or a grid larger than the store must never block a
-      // start. Let startRace finish the rest directly in either case.
-      if(!plateFontReady() || stockRivals.counts.dropped!==dropped) return
-      await scheduler.yield()
-    }
+    try {
+      while(current() && !this.prepareRace(next,12)) {
+        // A missing font or a grid larger than the store must never block a
+        // start. Let startRace finish the rest directly in either case.
+        if(!plateFontReady() || stockRivals.counts.dropped!==dropped) return
+        await scheduler.yield()
+      }
+    } catch(error) { notAhead('the start',error) }
   }
-  visit(track:Track, light:SkyLight) {
-    this.landscape(track,light,'tour')
-    this.tourTrack=track
-    this.shadows!.prepare(this.scene)
+  /** The land of the tour a slice at a time, behind the veil of the tour. Whatever stops the stage meanwhile drops it. */
+  visitSteps(track:Track, light:SkyLight) {
+    this.stop(this.mode==='tour')
+    return this.visiting=this.arrival(track,light)
+  }
+  private *arrival(track:Track, light:SkyLight):Steps<void> {
+    let there=false
+    try {
+      yield* this.landscapeSteps(track,light,'tour')
+      yield
+      this.tourTrack=track
+      this.shadows!.prepare(this.scene)
+      there=true
+    } finally {
+      // Left half way: what stands in no scene yet goes here, and stop() takes the rest.
+      if(!there) for(const root of [this.sky?.root,this.road,this.world]) if(root && !root.parent) dispose(root)
+    }
+    // The card links beside the menu. Whoever draws first would wait for all of it.
+    yield* linkSteps(this.canvas,this.view,this.scene,this.scene.children.slice())
+    const linked=link(this.canvas,this.scene,this.view,this.scene)
+    while(!linked()) yield
   }
   /** The gravel, the grass and the rock are on the card: for whoever opens with a picture of them. After the first time in a visit it takes no time. */
   async dressed() {
     activateGraphics(this.p)
-    void hangMaterials(this.canvas)
+    void this.hang()
     // The first who reads them has them unpacked.
     void groundUniforms.groundColour
     await materialsReady()
@@ -943,7 +1083,7 @@ export class Stage {
     if(light==='rain') this.startRain()
     this.shadows!.prepare(this.scene)
     // Link the landscape while the activity builds its vehicles and tools.
-    this.canvas.compile(this.scene,this.view)
+    linkAhead(this.canvas,this.scene,this.view)
     this.canvas.getContext().flush()
     const root = this.pendingField = new T.Group()
     this.scene.add(root)
@@ -1011,6 +1151,27 @@ export class Stage {
   dugUp(node:T.InstancedMesh) {
     this.dug=this.valley
     this.meadow?.clear(node)
+  }
+  /** No bales of the farms within r of a place where a mission works. What it gives back puts them there again. */
+  clearBales(x:number,z:number,r:number):()=>void {
+    const back:(()=>void)[]=[]
+    if(this.fieldBales)back.push(this.fieldBales.clear(x,z,r))
+    // Below High every farm has a plain mesh of its own (farm-bales.ts), and the twelve with lamps in them are one at every step.
+    const none=new T.Matrix4().makeScale(0,0,0), at=new T.Vector3()
+    this.scene.traverse(o=>{
+      const all=o as T.InstancedMesh
+      if(!all.isInstancedMesh || all.name!=='Farms · bales' && all.name!=='Heyljósin · bales')return
+      all.updateWorldMatrix(true,false)
+      for(let i=0;i<all.count;i++) {
+        const m=new T.Matrix4()
+        all.getMatrixAt(i,m)
+        if(at.setFromMatrixPosition(m).applyMatrix4(all.matrixWorld),Math.hypot(at.x-x,at.z-z)>=r)continue
+        all.setMatrixAt(i,none)
+        back.push(()=>{all.setMatrixAt(i,m);all.instanceMatrix.needsUpdate=true})
+      }
+      all.instanceMatrix.needsUpdate=true
+    })
+    return ()=>{for(const put of back)put()}
   }
   /** Things a mission has put on the meadow: no grass grows through them. */
   stand(things:readonly T.Object3D[]) {this.meadow?.stand(things)}
@@ -1087,7 +1248,7 @@ export class Stage {
     const canvas=this.canvas, view=this.view, aspect=view.aspect
     const viewport=canvas.getViewport(new T.Vector4()), scissor=canvas.getScissor(new T.Vector4())
     const testing=canvas.getScissorTest(), autoClear=canvas.autoClear
-    const {width,height}=canvas.domElement
+    const {width:broad,height}=canvas.domElement, left=Math.round((this.inset??0)*canvas.getPixelRatio()), width=broad-left
     const choice=frame?.choice ?? 'stack', live=choice==='dynamic', cut=live && frame!.w>0
     const shots=this.fieldEyes ??= [new T.PerspectiveCamera(),new T.PerspectiveCamera()], eyes:Eye[]=[]
     let whole=false
@@ -1100,10 +1261,10 @@ export class Stage {
     this.lookAround(0,view)
     this.multisample.open(this.aa,live,this.scene)
     try {
-      if(cut) stencil.mask(canvas,frame!.angle)
+      if(cut) stencil.mask(canvas,frame!.angle,left)
       for(const seat of live && !cut ? [0] as const : [0,1] as const) {
         const lens=seat ? bottom : top
-        const [x,y,cols,rows]=live ? [0,0,width,height] : halves(choice,width,height,seat)
+        const [from,y,cols,rows]=live ? [0,0,width,height] : halves(choice,width,height,seat), x=left+from
         view.aspect=cols/Math.max(1,rows)
         setRegion(canvas,x,y,cols,rows)
         if(cut) stencil.lock(canvas,seat)
@@ -1132,7 +1293,7 @@ export class Stage {
     } finally {
       stencil.unlock(canvas)
       canvas.autoClear=autoClear
-      this.multisample.close(whole ? eyes : [],seam(choice,width,height,cut ? frame!.angle : 0))
+      this.multisample.close(whole ? eyes : [],shifted(seam(choice,width,height,cut ? frame!.angle : 0),left))
       canvas.setViewport(viewport)
       canvas.setScissor(scissor)
       canvas.setScissorTest(testing)
@@ -1160,7 +1321,7 @@ export class Stage {
   private linkField(root:T.Group) {
     filterSurfaces(root,this.filtering)
     this.shadows!.prepare(root)
-    this.canvas.compile(root,this.view,this.scene)
+    linkAhead(this.canvas,root,this.view,this.scene)
     this.canvas.getContext().flush()
     this.pendingField=undefined
   }
@@ -1182,14 +1343,9 @@ export class Stage {
       this.canvas.setScissor(0,0,1,1)
       const draw=()=>this.renderView()
       this.revealing=true
-      try {
-        warmScene(this.scene,draw)
-      } catch(error) {
-        // As in the race line-up: the warm-up only saves stalls, so a node
-        // that cannot be drawn revealed never holds the field back.
-        console.warn('Field warm-up failed; starting without it',error)
-        draw()
-      }
+      // As in the race line-up: the warm-up only saves stalls, so a node
+      // that cannot be drawn revealed never holds the field back.
+      if(!aheadNow('warm-up',()=>warmScene(this.scene,draw),'first draw of the field')) draw()
     } finally {
       this.revealing=false
       this.canvas.setScissor(box)
@@ -1208,8 +1364,8 @@ export class Stage {
   start(race:Race,tune:Tune,reference?:LapGhost,light=this.p.light,parallel=false,winter=this.p.winter,fog?:number) {
     return this.startRace(race,tune,reference,light,parallel,undefined,winter,fog)
   }
-  startSplit(first:Race,second:Race,tune:Tune,secondTune:Tune,secondPlate:string,light:SkyLight,parallel=false) {
-    return this.startRace(first,tune,undefined,light,parallel,{second,secondTune,secondPlate})
+  startSplit(first:Race,second:Race,tune:Tune,secondTune:Tune,secondPlate:string,light:SkyLight,parallel=false,winter=this.p.winter) {
+    return this.startRace(first,tune,undefined,light,parallel,{second,secondTune,secondPlate},winter)
   }
   private startRace(race:Race,tune:Tune,reference:LapGhost|undefined,light:SkyLight,parallel:boolean,
                     pair?:{second:Race,secondTune:Tune,secondPlate:string},winter=this.p.winter,fog?:number) {
@@ -1287,7 +1443,7 @@ export class Stage {
     }
     // Link what the race adds to the valley while the CPU builds the cars.
     this.shadows!.prepare(this.guests())
-    this.canvas.compile(this.linkGuests(),this.view,this.scene)
+    linkAhead(this.canvas,this.linkGuests(),this.view,this.scene,'programs of the race')
     this.canvas.getContext().flush()
     if(pair || race.racers.length===localGridSize) this.grid=new GridDetail(race,pair?.secondPlate)
     for(const [i,driver] of race.racers.entries()) {
@@ -1303,7 +1459,7 @@ export class Stage {
       const dust = fitRoadDust(car,race.track,!!this.rain,winter,light,{boot:coachOf(driver.car.id)?.measure.plates?.[1],own:driver===race.player || (!!pair && i===1)})
       this.shadows!.prepare(car.root)
       if((driver===race.player || (pair && i===1)) && race.racers.length>1) {
-        this.canvas.compile(car.root,this.view,this.scene)
+        linkAhead(this.canvas,car.root,this.view,this.scene)
         this.canvas.getContext().flush()
       }
       const pool=car.root.getObjectByName('Tyre shadows and sill light')
@@ -1394,25 +1550,34 @@ export class Stage {
     // during both: only the scene build before them still blocks it.
     if(first && parallel && this.canvas.extensions.has('KHR_parallel_shader_compile'))
       return this.linkGrid(race)
-    if(first) this.canvas.compile(this.linkGuests(),this.view,this.scene)
+    if(first) linkAhead(this.canvas,this.linkGuests(),this.view,this.scene,'programs of the race')
     this.primeGrid(race,!!first)
   }
   private async linkGrid(race:Race) {
     const retired=this.linking=new Set<T.Material>()
-    try {
-      // The programs of the valley are ahead of these in the queue.
-      await this.canvas.compileAsync(this.linkGuests(),this.view,this.scene)
-    } catch(error) {
-      console.warn('Grid compilation failed; warming by drawing',error)
-    }
+    // The programs of the valley are ahead of these in the queue.
+    const world=()=>aheadLater('grid programs',()=>this.canvas.compileAsync(this.linkGuests(),this.view,this.scene),'programs of the race')
+    await aheadLater('grid programs',async()=>{
+      if(!this.valley || activeGraphics().shader!=='high') await world()
+      else {
+        // Shadows, the maps of the grass and the passes of the picture draw with programs
+        // of their own. The first draw waited for one after the other.
+        const answer=linkRace(this.canvas,this.guests(),this.view,this.scene,world)
+        this.meadow?.link(this.canvas)
+        aheadNow('programs',()=>this.multisample.link(this.aa,this.useSplitStencil || !!this.dug && this.dug===this.valley),'passes of the picture')
+        this.canvas.getContext().flush()
+        const ready=linked(this.canvas)
+        await answer
+        while(this.linking===retired && !ready()) await new Promise(go=>setTimeout(go,8))
+      }
+    },'programs of the picture')
     if(this.linking===retired) {
       this.raceGrass(race)
-      try {
+      // If the slices stop, all of it is drawn in one below.
+      await aheadLater('warm-up',()=>{
         const gate=new DrawGate(this.canvas.getContext() as WebGL2RenderingContext)
-        await drawInSlices(gate,()=>this.drawClipped(race,true,gate),()=>this.linking===retired)
-      } catch(error) {
-        console.warn('Grid warm-up stopped; warming in one draw',error)
-      }
+        return drawInSlices(gate,()=>this.drawClipped(race,true,gate),()=>this.linking===retired)
+      },'first draw of the race in slices')
     }
     if(this.linking!==retired) {
       for(const material of retired) material.dispose()
@@ -1437,9 +1602,7 @@ export class Stage {
       this.canvas.setScissor(0,0,1,1)
       this.multisample.glance=gate ? ()=>gate.whole() : ()=>true
       const draw=()=>this.drawRace(race,0,undefined,true)
-      if(!first) draw()
-      else try {
-        warmScene(this.scene,()=>{
+      const all=()=>warmScene(this.scene,()=>{
           draw()
           // One side warms what the paint mirrors, for both seats.
           if(Surroundings.live && this.vehicles.some(car=>car.root.userData.lacquer)) {
@@ -1447,13 +1610,12 @@ export class Stage {
             around.prime(this.scene,this.view.position)
           }
         },gate)
-      } catch(error) {
-        if(gate) throw error
-        // The warm-up only saves stalls. A node that cannot be drawn
-        // revealed must never hold the race back: prime as a retry does.
-        console.warn('Race warm-up failed; starting without it',error)
-        draw()
-      }
+      if(!first) draw()
+      // Whoever draws in slices sees to his own failures.
+      else if(gate) all()
+      // The warm-up only saves stalls. A node that cannot be drawn
+      // revealed must never hold the race back: prime as a retry does.
+      else if(!aheadNow('warm-up',all,'first draw of the race')) draw()
     } finally {
       this.multisample.glance=undefined
       this.canvas.setScissor(box)
@@ -1542,6 +1704,8 @@ export class Stage {
   private get cameraChoice() { return this.split ? this.p.pairCamera : this.p.camera }
   /** A split layout chosen from the pause menu. The paused still repaints in it. */
   setSplitLayout(choice:SplitChoice) {
+    // The arena of two cuts its own frame: what stands still there is only drawn anew.
+    if(this.still==='field-pair') this.paintedRevision=-1
     if(!this.split || this.split.choice===choice) return
     this.split.setChoice(choice)
     this.paintedRevision=-1
@@ -1553,6 +1717,7 @@ export class Stage {
     // A finisher keeps their own arrival clock. The shared grid still
     // ages out completed opponents while the other driver finishes.
     split.time=Math.max(first.time,second.time)
+    split.left=warm || !this.inset ? 0 : Math.round(this.inset*this.canvas.getPixelRatio())
     // Together and apart draws as side by side where a lens cannot be
     // shared: no stencil buffer, a descent's own camera, the bumper view or a seat.
     split.live=warm || (split.choice==='dynamic' && split.stencil && !split.fixed && !(this.cameraChoice>=2))
@@ -1618,7 +1783,7 @@ export class Stage {
       finished:player.finished!==null,
       side:rideAt(stunts,player.distance,split.ride).side || rideAt(stunts,player.distance+splitTune.lookahead*player.speed,split.ride).side})
     split.plan(sample(first),sample(second),track.length,dt,this.canvas,warm)
-    const {width,height}=this.canvas.domElement, aspect=width/Math.max(1,height)
+    const {width,height}=this.canvas.domElement, aspect=(width-split.left)/Math.max(1,height)
     const fov=59+Math.max(0,1.27-aspect)*19
     const lanes=this.splitLanes ??= [makeTrackFrame(),makeTrackFrame()]
     const spots=this.splitHere ??= [new T.Vector3(),new T.Vector3()]

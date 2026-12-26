@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Group, Mesh, MeshStandardMaterial, Object3D, PerspectiveCamera, Vector3 } from 'three'
+import { BufferGeometry, Group, Mesh, MeshStandardMaterial, Object3D, PerspectiveCamera, Vector3 } from 'three'
 import { courseCard } from '../src/course-cards'
 import { GridDetail, keptByLens, keptOfShare, lensGap, lensShare, shareOfPicture } from '../src/grid-detail'
 import { directCamera, makeLens, makeRide, pieceShot, posePieceAt, rideAt } from '../src/set-piece-director'
@@ -57,14 +57,16 @@ test('a rival that covers more than a sixth of the picture lets the road show th
 test('a fading rival is one body, and whole again after the picture', () => {
   const car = {} as VehicleModel, close = new Group(), material = new MeshStandardMaterial()
   material.userData.kept = {value: 1}
-  const distant = new Mesh(undefined, material)
+  const shape = {distant: new BufferGeometry(), near: new BufferGeometry()}, distant = new Mesh(shape.distant, material)
   distant.visible = false
-  const grid = Object.assign(Object.create(GridDetail.prototype), {entries: [{car, close, distant}], faded: []}) as GridDetail
+  const grid = Object.assign(Object.create(GridDetail.prototype), {entries: [{car, close, distant, rival: {shape}}], faded: []}) as GridDetail
   assert.equal(grid.fade({} as VehicleModel, .5), false, 'a person is no rival')
   assert.equal(grid.fade(car, .4), true)
   assert.deepEqual([close.visible, distant.visible, material.userData.kept.value], [false, true, .4])
+  assert.equal(distant.geometry, shape.near, 'the wheels beside the lens are those of far away')
   grid.whole()
   assert.deepEqual([close.visible, distant.visible, material.userData.kept.value], [true, false, 1])
+  assert.equal(distant.geometry, shape.distant)
 })
 
 test('all the way round a loop the own car stays in the middle third of the picture', () => {

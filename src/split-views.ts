@@ -5,7 +5,7 @@ import type { FlightPrizeArt } from './flight-prize-art'
 import { setRegion } from './multisample'
 import type { Race } from './race'
 import type { VehicleModel } from './types'
-import { SharedRig, SplitPlanner, anchorPercent, clipFrame, halves, maskPolygon, region, seam, type Box, type Region, type SeatSample, type SplitChoice, type SplitFrame } from './split-layout'
+import { SharedRig, SplitPlanner, anchorPercent, clipFrame, halves, maskPolygon, region, seam, shifted, type Box, type Region, type SeatSample, type SplitChoice, type SplitFrame } from './split-layout'
 import { makeRide } from './set-piece-director'
 
 // Seat two's region written into the stencil: a fan of at most five
@@ -38,17 +38,17 @@ export class SplitStencil {
    * the stencil. No clear between the passes: glClear ignores the stencil
    * test, and a fragment that fails the test writes no depth either.
    */
-  mask(renderer:T.WebGLRenderer, angle:number) {
-    const {width,height}=renderer.domElement
+  mask(renderer:T.WebGLRenderer, angle:number, left=0) {
+    const {width,height}=renderer.domElement, room=(width-left)/width
     renderer.autoClear=false
     setRegion(renderer,0,0,width,height,false)
     renderer.clear(true,true,true)
     const fan=this.fan ??= makeFan()
-    const points=maskPolygon(width,height,angle)
+    const points=maskPolygon(width-left,height,angle)
     const position=fan.geometry.getAttribute('position') as T.BufferAttribute
     for(let i=0;i<5;i++) {
       const [x,y]=points[Math.min(i,points.length-1)]
-      position.setXYZ(i,x,y,-1)
+      position.setXYZ(i,1-(1-x)*room,y,-1)
     }
     position.needsUpdate=true
     renderer.render(fan.scene,fan.camera)
@@ -114,6 +114,8 @@ export class SplitViews {
   fixed=false
   /** Dynamic is drawing this frame. */
   live=false
+  /** Drawing-buffer pixels at the left where nobody's picture is: a menu lies over them. */
+  left=0
   readonly planner=new SplitPlanner()
   readonly rig=new SharedRig()
   /** The shared camera's pose this frame, and its full-screen field of view. */
@@ -158,13 +160,16 @@ export class SplitViews {
 
   /** The planner's step and both regions; no GL. warm forces one full split at rest. */
   plan(a:SeatSample,b:SeatSample,length:number,dt:number,renderer:T.WebGLRenderer,warm=false) {
-    const {width,height}=renderer.domElement
+    const {width:whole,height}=renderer.domElement, {left}=this, width=whole-left
     if(!warm) this.planner.step(a,b,length,dt,width,height)
     const {w,angle,state}=warm ? {w:1,angle:0,state:'split' as const} : this.planner
     this.w=w
     this.regions=[region(width,height,angle,w,0),region(width,height,angle,w,1)]
     this.frameState={choice:this.choice,state,w,angle,
-      anchors:[anchorPercent(this.regions[0],width,height),anchorPercent(this.regions[1],width,height)]}
+      anchors:[0,1].map(seat=>{
+        const {x,y}=anchorPercent(this.regions[seat],width,height)
+        return {x:(100*left+x*width)/whole,y}
+      }) as SplitFrame['anchors']}
   }
 
   /** Clip-space map for art authored in clip space (the speed streaks). */
@@ -179,14 +184,15 @@ export class SplitViews {
 
   /** The frame's one clear and seat two's region in the stencil (SplitStencil.mask). */
   mask(renderer:T.WebGLRenderer) {
-    this.stencilPath.mask(renderer,this.live ? this.frameState?.angle ?? 0 : 0)
+    this.stencilPath.mask(renderer,this.live ? this.frameState?.angle ?? 0 : 0,this.left)
   }
 
   frame(renderer:T.WebGLRenderer,camera:T.PerspectiveCamera,seat:0|1) {
     // Every layout splits after rounding to device pixels (split-layout.ts).
-    const {width,height}=renderer.domElement
+    const {width,height}=renderer.domElement, {left}=this
     const r=this.live ? this.regions[seat] : undefined
-    const [x,y,cols,rows]=this.boxes[seat]=r ? r.box : halves(this.choice,width,height,seat)
+    const [inset,y,cols,rows]=r ? r.box : halves(this.choice,width-left,height,seat), x=left+inset
+    this.boxes[seat]=[x,y,cols,rows]
     camera.aspect=r ? r.aspect : cols/Math.max(1,rows)
     setRegion(renderer,x,y,cols,rows)
     if(!r || this.merged) return
@@ -196,7 +202,7 @@ export class SplitViews {
   /** The line between the two pictures this frame, for the passes that finish it. */
   seam(renderer:T.WebGLRenderer) {
     const {width,height}=renderer.domElement
-    return seam(this.choice,width,height,this.live ? this.frameState?.angle : 0)
+    return shifted(seam(this.choice,width-this.left,height,this.live ? this.frameState?.angle : 0),this.left)
   }
 
   /** Ease one seat's own pose towards the shared camera by 1 - w. Before the bank roll. */

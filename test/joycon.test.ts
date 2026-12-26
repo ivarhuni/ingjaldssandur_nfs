@@ -177,6 +177,23 @@ test('Chromium composite splits only when it exposes rail buttons, persists pref
   assert.equal(restored.config.joyMode,'auto')
 })
 
+test('the Joy-Con choice goes both ways round', () => {
+  const {web,inputs:i} = fixture()
+  web.push(pad('Joy-Con L+R',0,22,[.25,1,0,-1]))
+  i.poll()
+  const seen = ([1,-1,-1,-1,-1] as const).map(d => {i.cycleJoyCon(d);return i.config.joyMode})
+  assert.deepEqual(seen,['left','auto','right','left','auto'])
+})
+
+test('a button that is held while the Joy-Con choice changes says nothing on the menu before it is let go', () => {
+  for (let button = 0; button < 4; button++) {
+    const {web,inputs:i} = fixture(), p = pad('Joy-Con L+R',0,22,[0,0,0,0]), held = () => {i.poll();return i.hands().at(-1)!.held}
+    web.push(p)
+    held();p.buttons[button] = 1;held()
+    for (const d of [1,1,1,-1] as const) {i.cycleJoyCon(d);assert.deepEqual([held(),held()],[[],[]],button+' '+i.config.joyMode)}
+  }
+})
+
 test('remapping a single Joy-Con cannot change Pro or paired bindings', () => {
   const {web,inputs:i,host} = fixture()
   const l = pad('Joy-Con (L)')

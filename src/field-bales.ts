@@ -41,6 +41,8 @@ export class FieldBales {
   /** Which bale a body belongs to. */
   private readonly owner = new Int32Array(loose).fill(-1)
   private now = 0
+  /** Those a mission has cleared away (clear): a new morning does not bring them back. */
+  private readonly away = new Set<number>()
   news?: BaleNews
 
   /** Whether bales come from here. Without the model, and below High, farm-bales.ts draws plain ones. */
@@ -79,12 +81,20 @@ export class FieldBales {
     this.owner.fill(-1)
     this.bales.forEach((bale, i) => {
       Object.assign(bale, { x: bale.home.x, y: bale.home.y, z: bale.home.z, body: -1, gone: false, knock: 0, shy: false })
-      this.set.set(i, m.compose(bale.home, bale.turn, unit), bale.wrap)
+      if (this.away.has(i)) { bale.gone = true; this.set.hide(i) }
+      else this.set.set(i, m.compose(bale.home, bale.turn, unit), bale.wrap)
     })
   }
 
   /** How bright their film is. */
   shade(k: number) { this.set.shade(k) }
+
+  /** None lie within r of this place while somebody works there. What it gives back puts them where they were. */
+  clear(x: number, z: number, r: number) {
+    const taken = this.bales.map((b, i) => !this.away.has(i) && Math.hypot(b.home.x - x, b.home.z - z) < r ? i : -1).filter(i => i >= 0)
+    for (const i of taken) { this.away.add(i); this.bales[i].gone = true; this.set.hide(i) }
+    return () => { for (const i of taken) { const b = this.bales[i]; this.away.delete(i); b.gone = false; this.set.set(i, m.compose(b.home, b.turn, unit), b.wrap) } }
+  }
 
   /** Where the farmer has left them. */
   places() { return this.bales.map(b => b.home) }

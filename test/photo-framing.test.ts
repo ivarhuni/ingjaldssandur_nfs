@@ -38,7 +38,7 @@ function fixture(track?:Track) {
   function record(eye:Vector3,target:Vector3,fov:number,dt=0) {
     draws.push({eye:eye.clone(),target:target.clone(),fov,dt})
   }
-  const stage={viewportRevision:1,visit(){},drawTour:record,view,director:undefined as Stage['director'],
+  const stage={viewportRevision:1,*visitSteps(){},drawTour:record,view,director:undefined as Stage['director'],
     drawShow(state:SceneState,dt:number) {
       this.director!.pose!(park(track!,state),dt)
       this.director!.aim(view,dt)
@@ -150,10 +150,23 @@ test('the first shot frames the chassis on the road, ramp, jump and both sides o
   deck.material.dispose()
 })
 
+test('a photo asked for behind the veil of the tour is taken when the view stands',()=>{
+  const {stage,ui,draws,saves}=fixture(brekka), tour=new ValleyTour(stage,ui,false)
+  tour.save()
+  assert.equal(saves.length,0,'nobody gets a black picture')
+  while(!draws.length) tour.draw(.1)
+  tour.draw(.1)
+  assert.equal(saves.length,1)
+  assert.match(saves[0],/^sandur-brekka-.*\.jpg$/)
+  tour.dispose()
+})
+
 for(const mode of ['photo','paused tour'])test(mode+' repaints once per viewport revision without advancing',()=>{
   const {stage,ui,draws,resize}=fixture(brekka)
   const still=mode==='photo'?new Photo(stage,new Race(brekka,car,makeTune(car),false,'club'),ui)
     :new ValleyTour(stage,ui,false)
+  // The valley of a tour is laid behind its veil, a slice with every picture.
+  while(!draws.length) still.draw(.1)
   for(let i=1;i<=3;i++){
     still.draw(.1)
     still.draw(.1)

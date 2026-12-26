@@ -37,16 +37,17 @@ const far = 700, aside = 2300
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x))
 const smooth = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t) }
 
-interface Shore { wet(x: number, z: number): boolean, inYard(x: number, z: number): boolean, height(x: number, z: number): number, shoreline(x: number): number }
+interface Shore { wet(x: number, z: number): boolean, deep?(x: number, z: number): boolean, inYard(x: number, z: number): boolean, height(x: number, z: number): number, shoreline(x: number): number }
 /** The ground of the valley for a car that may run into the sea from the strand. Rivers and cliffs stay what they are. */
-export function openStrand<G extends Shore>(land: G): Pick<G, 'wet' | 'inYard'> {
+export function openStrand<G extends Shore>(land: G): Pick<Shore, 'wet' | 'inYard' | 'deep'> {
+  const open = (x: number, z: number) => {
+    const off = land.shoreline(x) - z
+    return off > -3 && off < wade + 6 && strand(land, x)
+  }
   return {
     inYard: (x, z) => land.inYard(x, z),
-    wet: (x, z) => {
-      if (!land.wet(x, z)) return false
-      const off = land.shoreline(x) - z
-      return !(off > -3 && off < wade + 6 && strand(land, x))
-    },
+    wet: (x, z) => land.wet(x, z) && !open(x, z),
+    deep: (x, z) => !!land.deep?.(x, z) && !open(x, z),
   }
 }
 /** Is there sand here to drive up on, or a cliff? */

@@ -8,6 +8,7 @@
 // crack and the body are separate strips. A hotter shot plays its crack
 // higher and its body only louder: the thump's pitch never goes up.
 
+import { begun as inSlices, finished } from './ahead'
 import { whenIdle } from './idle-work'
 import { reelTicks, revealTime } from './item-reveal'
 import { advance, drain, type Steps } from './steps'
@@ -946,10 +947,17 @@ export class ItemBank {
     for (const end = performance.now() + budgetMs; ;) {
       const name = clipNames[this.made.size]
       if (!name) return false
-      const step = advance(this.drawing ??= clipSteps(name), end - performance.now())
-      if (!step.done) return true
+      const begun = this.drawing
+      let pair: Pair
+      // One that throws is no longer there to be finished.
       this.drawing = undefined
-      const [left, right] = step.value, buffer = this.ctx.createBuffer(2, left.length, bankRate)
+      if (budgetMs === Infinity) pair = finished(begun, () => clipSteps(name), 'sound ' + name)
+      else {
+        const steps = begun ?? inSlices('sounds', clipSteps(name)), step = advance(steps, end - performance.now())
+        if (!step.done) { this.drawing = steps; return true }
+        pair = step.value
+      }
+      const [left, right] = pair, buffer = this.ctx.createBuffer(2, left.length, bankRate)
       buffer.copyToChannel(left, 0)
       buffer.copyToChannel(right, 1)
       this.made.set(name, buffer)

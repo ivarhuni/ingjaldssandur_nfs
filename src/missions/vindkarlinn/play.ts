@@ -13,6 +13,8 @@ export interface Man extends Place {/** Which way the line goes over his plate a
 export const men:readonly Man[]=[{x:-618,z:-779,way:.8,size:3.6,fill:5,down:.7},{x:-552,z:-805.5,way:-.35,size:7,fill:7,down:1},{x:-602,z:-751.5,way:-2.7,size:11.5,fill:9,down:1.35}]
 /** Beside the hall: where the car sets out, and where it stops. */
 export const start:Pose={x:-669.3,z:-729.2,yaw:.8},stop:Pose={x:-636.5,z:-744.2,yaw:-1.78}
+/** Where the two of them are thrown in the end, and which way that looks: all three men stand beside the photograph on the last page, and none of them under it. */
+export const feast:Pose={...on(stop,5),yaw:stop.yaw-.22}
 /** Metres from a plate to its man, and how far past the plate the car rolls out: then it lies behind the lens. */
 const before=48,beyond=10.5
 /** What stands there already: the poles of the power line. */

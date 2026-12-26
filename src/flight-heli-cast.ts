@@ -14,6 +14,7 @@ import { terrainFor } from './terrain-height'
 import { makeVehicle } from './vehicle'
 import { castMaterial } from './cast-kit'
 import { blocking, CastFigure, perform, type Act } from './cutscene-cast'
+import { closing } from './closing'
 
 // Þyrlubjörgun's cast (spec heli 3 and 11.2): Gummi í Ástúni beside his red
 // Massey with one rear wheel gone and a rut leading north, a driftwood log by
@@ -166,7 +167,7 @@ export function heliCast(ctx:FieldContext,p:FlightPlay) {
       massey.position.set(spot.x,ctx.ground(spot.x,spot.z),spot.z)
       massey.rotation.set(0,turn,-.12*(1-levelled))
       const hop=fixed?Math.max(0,Math.sin(T.MathUtils.clamp((t-1.6)/.8,0,1)*Math.PI*2))*.28:0
-      const bounce=outro?Math.abs(Math.sin(p.outroTime*5))*.16*smooth(p.outroTime,1,1.3)*(1-smooth(p.outroTime,4,5)):0
+      const bounce=outro?Math.abs(Math.sin(p.outroTime*5))*.16*smooth(p.outroTime,.1,.4)*(1-smooth(p.outroTime,4,5)):0
       massey.position.y+=.12*(1-levelled)+hop+bounce
       massey.visible=atBrekka||Math.hypot(p.x-spot.x,p.z-spot.z)<1200
       if(missing)missing.visible=fixed&&t>=.9
@@ -227,7 +228,7 @@ export function heliCast(ctx:FieldContext,p:FlightPlay) {
         at.y=ctx.ground(at.x,at.z)+Math.abs(Math.sin(run*Math.PI*4))*.35*(1-run)
         lambYaw=Math.atan2(kollaAt.x-drop.x,kollaAt.z-drop.z)
         if(outro) {
-          const towards=smooth(p.outroTime,1.5,3)
+          const towards=smooth(p.outroTime,.3,closing)
           at.lerp(new T.Vector3(landing.x+12,0,landing.z-6),towards*.25)
           at.y=ctx.ground(at.x,at.z)+Math.abs(Math.sin(p.outroTime*7))*.3*(1-smooth(p.outroTime,4,6))
         }
@@ -239,7 +240,7 @@ export function heliCast(ctx:FieldContext,p:FlightPlay) {
       }
       place(lamb,at,lambYaw,lambSize)
       const kollaPos=kollaAt.clone()
-      if(outro)kollaPos.lerp(new T.Vector3(landing.x+12,0,landing.z-8),smooth(p.outroTime,1.5,3)*.25)
+      if(outro)kollaPos.lerp(new T.Vector3(landing.x+12,0,landing.z-8),smooth(p.outroTime,.3,closing)*.25)
       kollaPos.y=ctx.ground(kollaPos.x,kollaPos.z)+(outro?Math.abs(Math.sin(p.outroTime*6.4+1))*.25*(1-smooth(p.outroTime,4,6)):0)
       ring('kolla',kollaPos.x,kollaPos.y,kollaPos.z)
       place(kolla,kollaPos,Math.atan2(at.x-kollaPos.x,at.z-kollaPos.z),1)

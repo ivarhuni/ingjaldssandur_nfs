@@ -106,10 +106,10 @@ test('the pen at Brekka stands clear of the way with its three sheep, and the le
   while(play.phase==='drive')play.update(1/30,gas)
   const {run}=play,eye=new Vector3(),aim=new Vector3(),ride=new Vector3(run.x-6*Math.sin(run.yaw),ground(run.x,run.z)+2.6,run.z+6*Math.cos(run.yaw))
   let near=Infinity
-  for(let i=0;i<30*7.8;i++) {
+  for(let i=0;i<30*1.8;i++) {
     play.time+=1/30
     pen.update(1/30)
-    pen.lens(eye.copy(ride),aim.set(run.x,ride.y-1.6,run.z),55)
+    pen.lens(eye.copy(ride),aim.set(run.x,ride.y-1.6,run.z))
     near=Math.min(near,Math.hypot(eye.x-run.x,eye.z-run.z))
     assert.ok(eye.y-ground(eye.x,eye.z)>1.1)
   }

@@ -14,16 +14,19 @@ function play(w: Work, hands: (t: number) => Hands, most = 900) {
   }
   return { seen, spans, t }
 }
-test('W alone goes through all four parts, a flank takes about ten seconds and a ewe 20 to 25', () => {
+test('W alone goes through all four parts, every flank is quicker than the one before it, and so is the second basket', () => {
   const w = new Work(); w.begin(1)
   const { seen, spans, t } = play(w, () => ({ first: true, steer: 0 }))
   assert.deepEqual(seen, acts.map(a => a.id))
   const sum = (...ids: string[]) => ids.reduce((n, id) => n + spans.get(id)!, 0)
-  for (const s of [sum('white-1', 'turn-1', 'white-2'), sum('brown-1', 'turn-2', 'brown-2')]) assert.ok(s > 20 && s < 25, 'a ewe takes ' + s)
-  for (const id of ['white-1', 'white-2', 'brown-1', 'brown-2']) assert.ok(spans.get(id)! > 9 && spans.get(id)! < 11, id + ' ' + spans.get(id))
-  assert.ok(sum('spin-1', 'spin-2') > 26 && sum('spin-1', 'spin-2') < 34)
-  assert.ok(spans.get('knit')! > 50 && spans.get('knit')! < 62)
-  assert.ok(t > 170 && t < 330, 'whole ' + t)
+  const white = sum('white-1', 'turn-1', 'white-2'), brown = sum('brown-1', 'turn-2', 'brown-2'), part = (n: number) => sum(...acts.filter(a => a.part === n).map(a => a.id))
+  assert.ok(white > 17 && white < 22 && brown > 14 && brown < white - 2, 'the ewes take ' + white + ' and ' + brown)
+  assert.ok(spans.get('brown-2')! < spans.get('white-1')! - 1.5)
+  assert.ok(spans.get('spin-2')! < spans.get('spin-1')! && sum('spin-1', 'spin-2') > 20 && sum('spin-1', 'spin-2') < 25)
+  assert.ok(spans.get('knit')! > 33 && spans.get('knit')! < 40, 'he knits for ' + spans.get('knit'))
+  // Nobody shears, spins or knits for a whole minute.
+  for (const n of [1, 2, 3, 4]) assert.ok(part(n) < 56, 'part ' + n + ' takes ' + part(n))
+  assert.ok(t > 120 && t < 160, 'whole ' + t)
 })
 test('without a key it comes to its end as well, slowly, and says once more what is to be done, at the ewe and at the samples', () => {
   const w = new Work(); w.begin(1)
@@ -57,12 +60,12 @@ function choose(hands: (t: number) => Hands) {
 }
 test('all three samples have their turn in the light before one is taken, also when W is held the whole time', () => {
   const held = choose(() => ({ first: true, steer: 0 }))
-  assert.deepEqual(held.light.slice(0, 3), [1, 2, 0]); assert.ok(held.at > 5.9 && held.at < 6.6, 'taken at ' + held.at); assert.equal(held.yoke, 1)
+  assert.deepEqual(held.light.slice(0, 3), [1, 2, 0]); assert.ok(held.at > 4.1 && held.at < 4.8, 'taken at ' + held.at); assert.equal(held.yoke, 1)
 })
 test('W takes the sample that is lit, and one he pressed for before all were shown is his as well', () => {
-  for (const [press, want] of [[.8, 1], [3, 2], [5, 0], [8.8, 2], [10.6, 0]] as const) {
+  for (const [press, want] of [[.8, 1], [2, 2], [3.5, 0], [7, 2], [9, 0]] as const) {
     const { yoke, at } = choose(t => ({ first: t > press && t < press + .2, steer: 0 }))
-    assert.equal(yoke, want, 'pressed at ' + press); assert.ok(at >= Math.max(5.9, press) && at < Math.max(6, press) + .5, press + ' taken at ' + at)
+    assert.equal(yoke, want, 'pressed at ' + press); assert.ok(at >= Math.max(4.1, press) && at < Math.max(4.2, press) + .5, press + ' taken at ' + at)
   }
 })
 test('a yoke is chosen with one press to a side as well, without a key one is taken in the end, and it is kept', () => {

@@ -3,7 +3,9 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import { Fight, nearest, type Hands } from '../src/fishing-fight'
 import { Place, River } from '../src/fishing-river'
-import { Fishing, fishingParts, saveKey, type FishingScene } from '../src/fishing'
+import { Fishing, fishingAt, fishingParts, saveKey, type FishingScene } from '../src/fishing'
+import { atlasIds } from '../src/story-atlas'
+import { ValleyJournal } from '../src/story-journal'
 import { Ask, signs } from '../src/fishing-ask'
 import { Line } from '../src/fishing-line'
 import { lines } from '../src/fishing-words'
@@ -199,8 +201,8 @@ test('holding W from the first second to the last is the whole trip',t=>{
   t.diagnostic(`nearest to a person ${r.close.person.toFixed(2)} m in ${r.close.at}, to the float ${r.close.float.toFixed(2)} m in ${r.close.by}; the sign in ${[...r.signed].join(', ')}`)
   assert.deepEqual(r.order,['film',...all])
   assert.equal(r.ends.length,1)
-  // With the page before it and the feast after it that is three minutes and a quarter.
-  assert.ok(r.t>=165&&r.t<=190,'took '+r.t)
+  // With the page before it and the feast after it that is three minutes.
+  assert.ok(r.t>=160&&r.t<=190,'took '+r.t)
   assert.ok((r.lasted.get('film1')??0)<=7)
   // A pip for every fish that is in the pail, or has swum off.
   assert.deepEqual(r.pips,[0,1,2,3])
@@ -286,4 +288,21 @@ test('three lines at the most, short ones, in both languages',()=>{
     assert.ok((l.secs??9)<=3,id)
     for(const text of [l.is,l.en])assert.ok(text.split(/\s+/).length<=8,text)
   }
+})
+
+test('what lies in the old key is a scene, gives no stamp and takes none',t=>{
+  miniDocument(t)
+  const stamp='{"last":"fishing","records":{"fishing":3}}'
+  for(const [place,scene] of [[1,'wait'],[2,'net'],[3,'ready'],[4,'ready']] as const)for(const had of [false,true]) {
+    const kept=new Map([['sandur.wildlife.v1.fishing',String(place)],...had?[['sandur.story.valley.v1',stamp] as const]:[]])
+    const store={getItem:(k:string)=>kept.get(k)??null,setItem:(k:string,v:string)=>{kept.set(k,v)},removeItem:(k:string)=>{kept.delete(k)}}
+    const valley=new ValleyJournal(atlasIds,()=>store)
+    assert.equal(fishingAt(store),place)
+    assert.equal(valley.stamps(0).includes('fishing'),had,place+' and a stamp from before')
+    const r=trip(()=>1,{part:fishingAt(store),until:.5})
+    assert.equal(r.order[0],scene,'it opens at scene '+place)
+    r.stop()
+  }
+  // Nobody reads it for anything else.
+  assert.equal(saveKey,'sandur.wildlife.v1.fishing')
 })

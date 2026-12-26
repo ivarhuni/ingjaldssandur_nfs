@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict'
 import { checkRenderer } from './check-renderer.mjs'
 import { watchSpeech } from './what-is-said.mjs'
+import { inHand } from './menu-rows.mjs'
 
 const ids=['sheep','mow','rake','bale','wrap','rubbish','feed','bonfire','snowmobile','rally']
 // Count goals on each leg independently of the game code, including
@@ -18,7 +19,7 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
   const reduced=process.argv.includes('--reduced-motion')
   const version=(process.argv.includes('--portable')?'portable':'web')+(reduced?'-reduced':'')
   const snap=name=>shot(version+'-'+name)
-  const focused=()=>page.evaluate(()=>document.activeElement?.dataset.act)
+  const focused=()=>page.evaluate(inHand)
   const journal=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('sandur.story.year.v1')))
   const carLamps=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('sandur.saga.lamps.v1')??'[]'))
   const stamps=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('sandur.plates.v1'))?.chapters)
@@ -629,7 +630,7 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
   await screen('story-setup')
   await key('Escape')
   await screen('players')
-  assert.equal(await page.evaluate(()=>document.activeElement.dataset.act),'players-1')
+  assert.equal(await page.evaluate(inHand),'players-1')
   await key('Escape')
   await screen('home')
   await language()
@@ -671,7 +672,8 @@ await checkRenderer('story', async ({page,action,click,key,profile,screen,shot})
     if(id==='bale')await tryBaler()
     if([1,6,7,8,9].includes(i))await snap(id)
     await drive(id)
-    await phase('outro')
+    // The blanket has them within two seconds, and the last words go on over it: there may be no plate to see any more.
+    await page.waitForSelector('.story-hud[data-phase="outro"]',{state:'attached'})
     assert.deepEqual((await journal()).completed,ids.slice(0,i+1))
     assert.deepEqual(await carLamps(),ids.slice(0,i+1),id+' did not light its lamp on the last pickup')
     assert.equal((await journal()).active,null)

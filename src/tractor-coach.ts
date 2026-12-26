@@ -1,3 +1,4 @@
+import { aheadSteps } from './ahead'
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { dressed, moving, type Mover } from './coach-parts'
@@ -44,7 +45,7 @@ export function* modelledTractor(body: T.Group, made: T.Group, coach: Coach, car
   const close = vehicleDetail(1, 1, 0) as 0 | 1, age = ages[car.id] ?? .5
   const wing = !tune.wing ? 'bare' : tune.spoiler === 'lip' || tune.spoiler === 'gt' ? tune.spoiler : 'blade'
   const kits = [tune.kit, wing, tractorCabStyle(car, tune.cab) === 'glazed' ? 'glazed' : 'open']
-  yield* grainSteps()
+  yield* aheadSteps('prints', grainSteps(), 'grain of the paint')
   const red = enamel('Coach enamel', car.paint, age), shop = works(car.paint, tune.accent, age)
   const guard = enamel('Rolled guards', paints.guard ? 0xffffff : car.paint, age, paints.guard)
   const glass = new T.MeshStandardMaterial({ name: 'Lamp glass', color: 0xf2f7fa, roughness: .05, metalness: 0, transparent: true, opacity: .16, depthWrite: false })

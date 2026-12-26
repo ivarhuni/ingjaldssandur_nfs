@@ -6,6 +6,7 @@ import { fieldGLSL } from './meadow-field'
 import { drift, mown } from './meadow-herbs'
 import { planGLSL } from './meadow-plan'
 import { farPlan, nearPlan, reachOf } from './meadow-size'
+import { Beds, each, Seats, type Plants } from './planting'
 import { road624 } from './road-624'
 import { crossing, sheepWay } from './shepherd-land'
 import { roughPlan } from './rough-plan'
@@ -35,7 +36,8 @@ const farthest = Math.max(...Object.values(reach).map(r => r[2]))
 const lee: Readonly<Record<Shrub, readonly [bent: number, sways: number]>> = { willow: [.30, .20], dwarf: [.12, .10], birch: [.10, .10], spruce: [.05, .05], wrack: [0, 0], rowan: [.06, .08] }
 /** Bushes of one kind and copy in one picture. */
 const room = 1500
-const each = 4
+/** Squares that are kept: some 1,900 lie round a lens. */
+const kept = 6000
 
 /** What comes off each kind. */
 const foliage: Readonly<Partial<Record<number, { colours: readonly number[], many: number, wide: number }>>> = {
@@ -160,19 +162,15 @@ const fragmentShader = /* glsl */`
 `
 
 const smooth = (x: number, a: number, b: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
-type Plants = readonly { readonly kind: number, readonly seats: Float32Array }[]
-type Bed = { readonly y: number, plants?: Plants }
-type Layer = { kind: number, near: number, far: number, geometry: T.InstancedBufferGeometry, seats: T.InstancedBufferAttribute, mesh: T.Mesh, count: number, close: boolean }
+type Layer = { kind: number, near: number, far: number, geometry: T.InstancedBufferGeometry, seats: Seats, mesh: T.Mesh, close: boolean }
 const box = new T.Box3()
 
 export class Shrubs {
   readonly root = new T.Group()
   private readonly layers: Layer[] = []
-  private readonly beds = new Map<number, Bed>()
-  private readonly squares: { i: number, j: number }[] = []
+  private readonly beds: Beds
   private readonly land
   private readonly origin: T.Vector2
-  private readonly river: number
   private readonly lens = { value: new T.Vector3() }
   /** Where each lens was at its last picture. */
   private readonly were = [new T.Vector3(1e6), new T.Vector3(1e6)] as const
@@ -184,7 +182,6 @@ export class Shrubs {
   constructor(private readonly track: Track, shared: Record<string, T.IUniform>, defines: Record<string, number>) {
     this.land = terrainFor(track)
     this.origin = shared.origin.value
-    this.river = this.land.streams[0]?.width ?? 5
     this.root.name = 'Meadow | bushes'
     const near = planGLSL(nearPlan), wide = planGLSL(farPlan, 'far')
     for (const kind of shrubs) for (const copy of [0, 1, 2] as const satisfies readonly Copy[]) {
@@ -205,13 +202,14 @@ export class Shrubs {
         mesh.customDepthMaterial = new T.ShaderMaterial({ name: 'Bushes · shadow', side: T.DoubleSide, defines: { ...mine, CASTS: 1 }, vertexShader: vertexShader.replace('PLAN', () => plan), fragmentShader, uniforms: { ...shared, ...own } })
       }
       this.root.add(mesh)
-      this.layers.push({ kind: shrubs.indexOf(kind), near: from, far: to, geometry, seats, mesh, count: 0, close: copy < 2 })
+      this.layers.push({ kind: shrubs.indexOf(kind), near: from, far: to, geometry, seats: new Seats(seats), mesh, close: copy < 2 })
     }
     this.plant()
     this.clear()
-    const n = Math.ceil(farthest / tile) + 1
-    for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) if (Math.hypot(i, j) * tile < farthest + 1.42 * tile) this.squares.push({ i, j })
-    this.squares.sort((a, b) => Math.hypot(a.i, a.j) - Math.hypot(b.i, b.j))
+    const n = Math.ceil(farthest / tile) + 1, squares: { i: number, j: number }[] = []
+    for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) if (Math.hypot(i, j) * tile < farthest + 1.42 * tile) squares.push({ i, j })
+    squares.sort((a, b) => Math.hypot(a.i, a.j) - Math.hypot(b.i, b.j))
+    this.beds = new Beds(tile, squares, kept, (i, j) => this.planted.has(i + ',' + j) ? farthest : reach.willow[2])
   }
 
   private plant() {
@@ -243,19 +241,19 @@ export class Shrubs {
 
   /** What stands in one square of the valley. The same every time. */
   bed(i: number, j: number): Plants {
-    const { land, origin, river, open } = this, found: number[][] = shrubs.map(() => [])
+    const { land, origin, open } = this, found: number[][] = shrubs.map(() => [])
     for (const [kind, x, z, lot, size] of this.planted.get(i + ',' + j) ?? []) found[kind].push(x, z, lot, size)
     let seed = (Math.imul(i, 83492791) ^ Math.imul(j, 49979687) ^ 0x3c6ef35f) >>> 0
     const random = () => { seed = Math.imul(seed, 1664525) + 1013904223 >>> 0; return ((seed ^ seed >>> 14) >>> 0) / 4294967296 }
     for (let k = 0; k < 5; k++) random()
     const mid = (i + .5) * tile, across = (j + .5) * tile, height = land.height(mid, across)
     if (height > .4 && height < 7) this.shore(i, j, found[4], random)
-    const wet = land.nearbyRiver(mid, across) - river < 16 + tile * .71
+    const wet = land.nearbyBank(mid, across) < 16 + tile * .71
     if (height > 3.4 && height < 190 && !mown(mid + origin.x, across + origin.y)) for (let b = 0; b < tile; b += cell) for (let a = 0; a < tile; a += cell) {
       const x = i * tile + a + cell * random(), z = j * tile + b + cell * random(), lot = random(), pick = random(), big = random()
       const bx = x + origin.x, bz = z + origin.y, u = .8 * bx - .6 * bz, v = .6 * bx + .8 * bz
       const p = drift(u / 190 + .41, v / 190 + .27), q = drift(u / 43 + .13, v / 43 + .66), r = drift(u / 14 + .72, v / 14 + .38), [bog, gravel, tended] = coverOf(bx, bz)
-      const heath = (1 - smooth(tended, .30, .62)) * (1 - gravel) * (1 - .7 * bog), water = wet ? land.nearbyRiver(x, z) - river : 99
+      const heath = (1 - smooth(tended, .30, .62)) * (1 - gravel) * (1 - .7 * bog), water = wet ? land.nearbyBank(x, z) : 99
       const bank = smooth(water, 2.6, 4) * (1 - smooth(water, 9, 16)) * (1 - .5 * tended)
       const willow = Math.max(smooth(q + .35 * (r - .5) + .25 * (p - .5), .56, .64) * bank, smooth(p + .45 * (q - .5) + .3 * (r - .5), .655, .70) * heath)
       const dwarf = smooth(1 - p + .5 * (q - .5) + .35 * (r - .5), .64, .72) * heath
@@ -287,7 +285,7 @@ export class Shrubs {
         const next = land.height(x, z + 1.5)
         if (was > tide !== next > tide) {
           const at = z + 1.5 * (was - tide) / (was - next)
-          if (land.roadEdge(x, at) > 2 && land.nearbyRiver(x, at) > this.river + 1 && Math.abs(next - was) < .5) list.push(x, at, .998 * lot, .55 + .8 * size)
+          if (land.roadEdge(x, at) > 2 && land.nearbyBank(x, at) > 1 && Math.abs(next - was) < .5) list.push(x, at, .998 * lot, .55 + .8 * size)
         }
         was = next
       }
@@ -296,56 +294,46 @@ export class Shrubs {
 
   /** The bushes this lens can see. fresh is how many new squares may be sown for one picture. */
   prepare(eye: T.Vector3, frustum: T.Frustum, company: (x: number, z: number, tile: number) => number, fresh = 4, seat: 0 | 1 = 0) {
-    const { layers, land, beds, squares } = this, i0 = Math.floor(eye.x / tile), j0 = Math.floor(eye.z / tile)
+    const { layers, land } = this
     // A cut to another place: what stands near the lens is there at once.
     const last = this.were[seat]
     let left = Math.hypot(eye.x - last.x, eye.z - last.z) > 40 ? Math.max(fresh, 180) : fresh
     last.copy(eye)
     this.lens.value.copy(eye)
-    for (const layer of layers) layer.count = 0
-    if (beds.size > 6000) beds.clear()
-    for (const { i: di, j: dj } of squares) {
-      const i = i0 + di, j = j0 + dj, x = i * tile, z = j * tile, key = (i & 32767) * 32768 + (j & 32767)
-      let bed = beds.get(key)
-      if (bed?.plants && !bed.plants.length) continue
-      const away = Math.hypot(Math.max(x - eye.x, eye.x - x - tile, 0), Math.max(z - eye.z, eye.z - z - tile, 0))
-      const trees = this.planted.has(i + ',' + j)
-      if (away > (trees ? farthest : reach.willow[2])) continue
-      if (!bed) beds.set(key, bed = { y: land.height(x + tile / 2, z + tile / 2) })
+    for (const { seats } of layers) seats.begin()
+    for (const bed of this.beds.round(eye.x, eye.z)) {
+      if (bed.plants?.length === 0) continue
+      const { x, z } = bed, dx = Math.max(x - eye.x, eye.x - x - tile, 0), dz = Math.max(z - eye.z, eye.z - z - tile, 0), away = Math.sqrt(dx * dx + dz * dz)
+      if (away > bed.far) continue
+      const y = bed.y ??= land.height(x + tile / 2, z + tile / 2)
       if (!bed.plants) {
         if (left <= 0) continue
         left--
-        bed.plants = this.bed(i, j)
+        bed.plants = this.bed(bed.i, bed.j)
         if (!bed.plants.length) continue
       }
       // Near ones throw shadows into the picture from outside it.
-      box.min.set(x - 2, bed.y - 14, z - 2)
-      box.max.set(x + tile + 2, bed.y + 19, z + tile + 2)
+      box.min.set(x - 2, y - 14, z - 2)
+      box.max.set(x + tile + 2, y + 19, z + tile + 2)
       const seen = frustum.intersectsBox(box)
       if (!seen && away > 14) continue
       const guests = away < reachOfNear ? company(x, z, tile) : 0
       for (const { kind, seats } of bed.plants) for (const layer of layers) {
         if (layer.kind !== kind || !seen && !layer.close || away > layer.far + 5 || away + tile * 1.42 < layer.near) continue
-        const n = Math.min(room - layer.count, seats.length / each), list = layer.seats.array as Float32Array, first = layer.count * each
-        list.set(n * each === seats.length ? seats : seats.subarray(0, n * each), first)
-        if (guests && layer.close) for (let k = 0; k < n; k++) list[first + k * each + 2] += guests
-        layer.count += n
+        layer.seats.add(seats, layer.close ? guests : 0)
       }
     }
-    for (const { geometry, seats, count, mesh } of layers) {
-      geometry.instanceCount = count
-      mesh.visible = count > 0
-      if (!count) continue
-      seats.clearUpdateRanges()
-      seats.addUpdateRange(0, count * each)
-      seats.needsUpdate = true
+    for (const { geometry, seats, mesh } of layers) {
+      seats.end()
+      geometry.instanceCount = seats.count
+      mesh.visible = seats.count > 0
     }
   }
 
   /** A car has come `way` metres further. Every bush its nose has just reached is shaken: where, the colours of its leaves, and how many come off. */
   brush(x: number, z: number, nx: number, nz: number, right: number, ahead: number, way: number, shaken: (x: number, y: number, z: number, colours: readonly number[], many: number) => void) {
     if (way < .02 || way > 6) return
-    const fx = x + nx * ahead, fz = z + nz * ahead, i = Math.floor(fx / tile), j = Math.floor(fz / tile), bed = this.beds.get((i & 32767) * 32768 + (j & 32767))
+    const fx = x + nx * ahead, fz = z + nz * ahead, bed = this.beds.at(fx, fz)
     if (bed?.plants) for (const { kind, seats } of bed.plants) for (let k = 0, leaves = foliage[kind]; leaves && k < seats.length; k += each) {
       const dx = seats[k] - x, dz = seats[k + 1] - z, size = seats[k + 3], along = dx * nx + dz * nz, reach = leaves.wide * size
       if (along > ahead + reach || along <= ahead + reach - way || Math.abs(dz * nx - dx * nz) > right + reach) continue

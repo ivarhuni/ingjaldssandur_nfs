@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { checkRenderer } from './check-renderer.mjs'
+import { inHand } from './menu-rows.mjs'
 
 // Meðbyr / Tailwind from the first star to the results: keyboard reach, the
 // growing card, storage, no records, and stills of both setup screens.
@@ -9,7 +10,7 @@ const stills = process.env.SANDUR_HANDICAP_STILLS || '.studio/check-handicap/sti
 await mkdir(stills, { recursive: true })
 
 await checkRenderer('check-handicap', async ({ page, action, click, key, screen, profile }) => {
-  const focus = () => page.evaluate(() => document.activeElement.dataset.act)
+  const focus = () => page.evaluate(inHand)
   const focused = act => page.waitForFunction(id => document.activeElement.dataset.act === id, act)
   const wind = act => action(act).getAttribute('data-wind')
   const steps = () => page.evaluate(() => JSON.parse(localStorage.getItem('sandur.handicap.v1')))

@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { farmSurfaces } from '../../farm-surface'
+import { farmSurfaces, wallTint } from '../../farm-surface'
 
 // The snow on the roofs of Brekka lies in sheets a hand thick. Where a sheet
 // ends it thins out on the iron, over half a metre and never in a straight line.
@@ -64,9 +64,11 @@ function plates(house: T.BufferGeometry) {
   return g
 }
 
-function thin({ texture, colour, from }: NonNullable<ReturnType<typeof lying>>, fill: { value: number }) {
+function thin({ texture, colour, from }: NonNullable<ReturnType<typeof lying>>, walls?: { value: T.Vector3 }) {
   // The tone the sheets have at night, when the pale things of a farm step back (farm-surface.ts).
   const material = new T.MeshStandardMaterial({ name: 'Heim fyrir jól · snjór á þaki', color: colour.multiply(new T.Color(.91, .78, .74)), roughness: .75, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })
+  // As much light as the walls get, and none of their tint: snow has its own.
+  const tint = wallTint('aurora')[2], fill = { get value() { return walls ? walls.value.z / tint : 1 } }
   material.customProgramCacheKey = () => 'jol-roof'
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, { roofSnow: { value: texture }, roofFrom: { value: from }, roofFill: fill })
@@ -98,7 +100,7 @@ export class Roofs {
       if (!last || !sheet?.geometry.index || !sheet.geometry.getAttribute('make')) continue
       const snow = lying(sheet.geometry)
       if (!snow) continue
-      const geometry = plates(last.geometry), material = thin(snow, last.material.userData.farm?.farmFill ?? { value: 1 })
+      const geometry = plates(last.geometry), material = thin(snow, last.material.userData.farm?.farmFill)
       this.maps.push(snow.texture)
       for (const copy of near) {
         const mesh = new T.Mesh(geometry, material)

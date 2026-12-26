@@ -16,6 +16,7 @@ const vertexShader = /* glsl */ `
   uniform vec4 nose[${slots}];
   uniform vec4 tail[${slots}];
   uniform vec4 warmth;
+  uniform mat4 shelter;
   uniform vec3 direction[${slots}], across[${slots}];
   varying vec4 tint;
   varying vec2 q;
@@ -43,7 +44,8 @@ const vertexShader = /* glsl */ `
     vec3 point = origin + cell * span;
     vec3 view = (viewMatrix * vec4(point,1.)).xyz;
     vec4 clip = projectionMatrix * vec4(view,1.);
-    if (clip.w < .8 || any(greaterThan(abs(clip.xy),vec2(clip.w * 1.15)))) {
+    // Nothing falls under the roof somebody stands under.
+    if (clip.w < .8 || all(lessThan(abs((shelter * vec4(point,1.)).xyz),vec3(1.))) || any(greaterThan(abs(clip.xy),vec2(clip.w * 1.15)))) {
       gl_Position = vec4(2.,2.,2.,1.);
       return;
     }
@@ -142,6 +144,8 @@ export function makeRain() {
   const uniforms = {
     seconds: new T.Uniform(0), motion: new T.Uniform(1), tracking: new T.Uniform(tracking),
     dropWidth: new T.Uniform(detail.width),
+    /** A room in the world, brought to the cube from -1 to 1: it stays dry. None unless a mission says so. */
+    shelter: new T.Uniform(new T.Matrix4().makeScale(0,0,0).setPosition(9,9,9)),
     warmth: new T.Uniform(warmth), across: new T.Uniform(across),
     nose: new T.Uniform(nose), tail: new T.Uniform(tail), direction: new T.Uniform(direction),
   }

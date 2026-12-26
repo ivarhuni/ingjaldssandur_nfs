@@ -214,8 +214,8 @@ export class Homeward {
   }
   private tick(dt: number, { throttle, brake, steer }: Pedals) {
     const { run, controls, way, part } = this
-    // What the road allows here, and what he asks of it.
-    const cap = paceAt(part, this.s + run.speed * .12) * this.drag, going = throttle > .05 ? cap * Math.min(1, throttle) : 0
+    // What the road allows here, and what he asks of it. A small hand that holds the pedal halfway gets home in time too.
+    const cap = paceAt(part, this.s + run.speed * .12) * this.drag, going = throttle > .05 ? cap * Math.min(1, throttle / .6) : 0
     const rate = brake > .1 ? 6 : throttle > .05 ? this.want > going ? 9 : 3.1 : 1.7
     this.want = this.want < going ? Math.min(going, this.want + rate * dt) : Math.max(going, this.want - rate * dt)
     // Near the end the last metre is found by itself, and then it stands.

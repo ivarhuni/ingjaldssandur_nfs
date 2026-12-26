@@ -369,8 +369,7 @@ test('Bettý speaks once per activity cue, even after switching captions or paus
   const previous = isIcelandic() ? 'is' : 'en'
   t.after(()=>setLanguage(previous))
   for (const [id,phase,index,radio] of [
-    ['plane','outro',0,false], ['birds','outro',0,false],
-    ['christmas','drive',3,true], ['christmas','finale',0,false],
+    ['kubb','outro',0,false], ['christmas','drive',3,true],
   ] as const) {
     const {voice,ctx,sources,reads}=fixture()
     const step=()=>voice.activity(id,phase,index,radio)
@@ -445,22 +444,20 @@ test('flight dialogue advances on a natural end and waits for the players before
 })
 
 
-test('a heli flight plays the cue table row the director points at, and its own closing line',()=>{
+test('a heli flight plays the cue table row the director points at, and leaves every last word to the kit',()=>{
   const {voice,reads}=fixture()
   heliCues.forEach((cue,index)=>{
     voice.activity('heli','drive',index,cue.radio)
     assert.equal(reads.at(-1)?.id,cue.id)
   })
-  voice.activity('heli','outro',0,false)
-  assert.equal(reads.at(-1)?.id,'host-heli-outro-1')
   const before=reads.length
   voice.activity('heli','drive',-1,false)
   voice.activity('plane','drive',0,false)
   assert.equal(reads.length,before)
-  voice.activity('haywing','outro',0,false)
-  assert.equal(reads.at(-1)?.id,'host-haywing-outro-1')
-  voice.activity('plane','outro',0,false)
-  assert.equal(reads.at(-1)?.id,'host-plane-outro-1')
+  for(const id of ['heli','haywing','plane','quad','six','sled','birds'] as const)voice.activity(id,'outro',0,false)
+  voice.activity('kubb','outro',2,false)
+  voice.activity('christmas','finale',0,false)
+  assert.equal(reads.length,before)
   voice.clear()
 })
 

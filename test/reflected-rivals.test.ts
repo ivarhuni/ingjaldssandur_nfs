@@ -2,11 +2,12 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Group, Scene, Vector3, WebGLCoordinateSystem, WebGLCubeRenderTarget, type Object3D, type WebGLRenderer, type WebGLRenderTarget } from 'three'
 import { worldDrawing } from '../src/light-formats'
+import { PaintList } from '../src/paint-list'
 import { ReflectedRivals } from '../src/reflected-rivals'
 import { Stage } from '../src/stage'
 import { Surroundings } from '../src/surroundings'
 
-test('a paint reflection borrows only distant silhouettes and always restores the lens choices', () => {
+test('a paint reflection borrows every silhouette and always restores the lens choices', () => {
   const mirror = new ReflectedRivals()
   const rivals = [0, 3, 7, 12, 16].map(x => {
     const root = new Group(), close = new Group(), distant = new Group()
@@ -20,31 +21,27 @@ test('a paint reflection borrows only distant silhouettes and always restores th
   rivals[4].distant.visible = true
   const visible = () => rivals.map(({ close, distant }) => [close.visible, distant.visible])
   const initial = visible()
-  assert.throws(() => mirror.draw(rivals, new Vector3(), () => {
-    assert.deepEqual(visible(), [initial[0], initial[1], [false, true], initial[3], initial[4]])
+  assert.throws(() => mirror.draw(rivals, () => {
+    assert.deepEqual(visible(), [[false, true], [false, true], [false, true], initial[3], initial[4]])
     throw Error('context lost')
   }), /context lost/)
   assert.deepEqual(visible(), initial)
-  mirror.draw(rivals, new Vector3(7, 0, 0), () => {
-    assert.deepEqual(visible(), [[false, true], initial[1], initial[2], initial[3], initial[4]])
-  })
-  assert.deepEqual(visible(), initial)
 })
 
-test('only fully separated panes simplify the cars in paint reflections', t => {
+test('rivals wear their one-piece bodies in the paint, whatever the screen is cut into', t => {
   t.mock.getter(Surroundings, 'live', () => true)
   const root = new Group()
   root.userData.lacquer = true
   let simplified = 0, faces = 0
   const stage = Object.assign(Object.create(Stage.prototype), {
     mode: 'race', vehicles: [{ root }],
-    grid: { reflect(_at: Vector3, paint: () => void) { simplified++; paint() } },
+    grid: { reflect(paint: () => void) { simplified++; paint() } },
     surroundings: [{ follow() { faces++ } }],
   })
   for (const split of [undefined, { w: 0 }, { w: .75 }, { w: 1 }]) {
     stage.split = split
     stage.lookAround(0, { position: new Vector3() })
-    assert.equal(simplified, split?.w === 1 ? 1 : 0)
+    assert.equal(simplified, faces)
   }
   assert.equal(faces, 4)
 })
@@ -87,5 +84,31 @@ test('the paint sees the world through a plate like the main picture, one side a
   } finally {
     Object.assign(worldDrawing, was)
     paint.close()
+  }
+})
+
+test('two halves, and all six sides of a cube, spend on new shapes what one side of one picture does', t => {
+  t.mock.getter(Surroundings, 'live', () => true)
+  let spent = 0, sides = 0
+  t.mock.method(PaintList.prototype, 'gather', (_scene: Scene, _lens: unknown, _eye: unknown, spare = .4) => { spent += spare; sides++; return [] })
+  const renderer = { coordinateSystem: WebGLCoordinateSystem, shadowMap: {}, info: {}, getRenderTarget: () => null, setRenderTarget() {}, render() {} }
+  const roots = [0, 40].map(x => { const root = new Group(); root.position.x = x; root.userData.lacquer = true; return root })
+  const stage = Object.assign(Object.create(Stage.prototype), { mode: 'race', canvas: renderer, scene: new Scene(), vehicles: roots.map(root => ({ root })) })
+  const picture = (split: boolean) => {
+    spent = sides = 0
+    stage.split = split ? { w: 1 } : undefined
+    for (const seat of split ? [0, 1] : [0]) stage.lookAround(seat, { position: roots[seat].position.clone() })
+    assert.ok(Math.abs(spent - .4) < 1e-9, sides + ' sides had ' + spent + ' ms')
+    return sides
+  }
+  try {
+    // The first look, and wherever a car has just been put, takes all six.
+    assert.equal(picture(true), 12)
+    assert.equal(picture(true), 2)
+    assert.equal(picture(false), 1)
+    for (const root of roots) root.position.z += 300
+    assert.equal(picture(false), 6)
+  } finally {
+    for (const around of stage.surroundings) around.close()
   }
 })

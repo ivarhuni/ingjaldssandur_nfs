@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { lensFov } from '../arena-seats'
 import { makeView, type View } from '../cutscene-camera'
 import { heroPose, makeHeroes, type Hero, type HeroPair } from '../cutscene-actors'
 import { Company, type Act, type Blocking, type CastId } from '../cutscene-cast'
@@ -151,7 +152,7 @@ export class Party {
     this.light=skyDirection(ctx.track,ctx.light)
     this.quiet=!!flavour.cocoa
     this.heroes=makeHeroes(flavour.suit)
-    if(flavour.heap==='mud')muddy(this.heroes,this.mud)
+    if(flavour.heap==='mud'||flavour.heap==='dung')muddy(this.heroes,this.mud,flavour.heap==='dung')
     // By night the photograph is taken as everybody takes it: with a flash.
     if(ctx.light==='aurora')flashed(this.heroes,this.flash)
     this.cast=new Company(flavour.crew,(x,z)=>this.ground(x,z))
@@ -232,10 +233,14 @@ export class Party {
     if(this.photo.small)this.house.photo?.(this.photo.small)
   }
 
+  /** The screen as it is now. The theatre hears of another size only when it draws, and until the paper falls there is nothing in it to draw. */
+  private get aspect() {return this.ctx.lens?.().aspect??this.theatre.camera.aspect}
+
   /** What of the screen goes on the paper: both faces, large, and the valley behind them. Its middle, from the bottom left, and how much of the height. */
   private framed() {
-    const {now,faces,stage}=this, {aspect}=this.theatre.camera, seen=faces.map(f=>{
-      eyes.fov=now.fov;eyes.aspect=aspect
+    const {now,faces,stage,aspect}=this, seen=faces.map(f=>{
+      // Upright the stage opens the lens, so that as much is seen from side to side as on a small square one.
+      eyes.fov=lensFov(now.fov,aspect);eyes.aspect=aspect
       eyes.position.copy(now.eye);eyes.lookAt(now.aim)
       eyes.updateMatrixWorld();eyes.updateProjectionMatrix()
       const p=stage.localToWorld(f.clone()).project(eyes)
@@ -324,6 +329,8 @@ export class Party {
     this.lens=new Lens(this.side,open[(this.first+this.round)%open.length],this.ctx.light==='aurora'||this.ctx.winter)
     this.lens.over=over[flavour.carry]
     this.lens.back=this.winds?3.4:0
+    this.lens.broad=flavour.heap==='dung'
+    this.lens.aside=flavour.aside??0
     this.turn=valleyWay(this.ctx,this.stand!,this.light,this.root,this.play.high)
     if(again)this.lens.heap.copy(heap)
     else {
@@ -378,7 +385,7 @@ export class Party {
       at.y=Math.max(at.y,this.ground(at.x,at.z))
       this.tumblers[k].become(stances.ready)
     }
-    if(!again)this.house.sound?.cheer?.()
+    if(!again&&!win?.crowd)this.house.sound?.cheer?.()
     this.simulate(0)
     this.draw()
   }
@@ -524,6 +531,8 @@ export class Party {
   }
 
   // ---------- keys ----------
+  /** Who has the first seat here, when it is not whoever was chosen first (MissionKit.wasd). */
+  lead?:'aron'|'joi'
   private read(press:Readonly<Record<string,boolean>>) {
     const {keys,play}=this
     for(const [name,isDown] of Object.entries(press)) {
@@ -539,7 +548,7 @@ export class Party {
       const who=k as Who, on=!!this.win&&(house.pair?play.waits(who):play.waits(0)&&play.waits(1))
       if(!on&&!sign.showing)return
       // Every picture: somebody may change his seat, or take another device in his hands, while it stands there.
-      const driver=(ctx.driverHero?.()??'aron')===(k?'joi':'aron'), seat=house.pair?driver?'driver':'helper':undefined
+      const driver=(this.lead??ctx.driverHero?.()??'aron')===(k?'joi':'aron'), seat=house.pair?driver?'driver':'helper':undefined
       // They lie there for a breath only, so the hand comes with the key.
       sign.show(on?ctx.hint?.('throttle',seat)||undefined:undefined,{press:'tap',hand:true},seat)
       // Under his own man: Aron Máni is on the right of the picture.
@@ -581,7 +590,8 @@ export class Party {
       if(this.play.done&&!this.carded) {
         this.finish()
         // The last word comes with the page, and stands where the page has room for it (mission-kit.css).
-        if(!this.bade&&this.time>20) {this.bade=true;if(!this.told)this.speak('end')}
+        // What the mission itself has to say is said however short it was. The neighbours' own word is for whoever has flown.
+        if(!this.bade&&(this.time>20||this.host?.parting.length)) {this.bade=true;this.lastWord()}
       }
     }
     this.dust.update(dt)
@@ -606,7 +616,7 @@ export class Party {
   }
   /** What hangs before the lens: the photograph with the medal on its corner. On a quiet evening the medal alone. */
   private prize(dt:number) {
-    const {medal,theatre,photo}=this, {aspect}=theatre.camera, wide=lay.half*aspect, size=clamp(aspect/1.6,.6,1.05)
+    const {medal,photo,aspect}=this, wide=lay.half*aspect, size=clamp(aspect/1.6,.6,1.05)
     if(this.quiet) {
       medal.root.position.set(-wide*.60,.39,0)
       medal.root.scale.setScalar(size*.57)
@@ -981,7 +991,7 @@ export class Party {
         this.hit(k)
         bits!.burst(x+side,y+heap!.look.high*.8,z,k?80:56,k?1.05:.85)
         sound?.flump(this.flavour.heap,k?1:.7)
-        if(k&&this.flavour.heap==='mud')this.mud.value=1
+        if(k&&(this.flavour.heap==='mud'||this.flavour.heap==='dung'))this.mud.value=1
         const p=this.stage.localToWorld(want.set(x+side,y+.25,z))
         for(let i=0;i<16;i++) {const a=i/16*6.283, v=1.6+1.5*dust.lot();dust.puff({x:p.x+Math.cos(a)*1.1,y:p.y+.1,z:p.z+Math.sin(a)*1.1,vx:Math.cos(a)*v,vy:.3+.7*dust.lot(),vz:Math.sin(a)*v,size:.6+.4*dust.lot(),life:1.25,cover:heaps[this.flavour.heap].breath,rise:.14})}
         break
@@ -1014,6 +1024,11 @@ export class Party {
       case 'top':case 'miss':case 'guest':break
     }
   }
+  private lastWord() {
+    const parting=this.host?.parting??[]
+    if(parting.length)for(const id of parting)this.host!.say(id)
+    else if(!this.told)this.speak('end')
+  }
   /** One of those with the blanket says it. The last word only where the mission has said none of its own, and only once. */
   private speak(what:'miss'|'end') {
     const here=callers.filter((id):id is Caller=>!!this.holders?.list.some(h=>h.id===id)), who=here[(this.seed+(what==='end'?1:0))%here.length], own=this.flavour.miss.slice(11) as Caller
@@ -1024,16 +1039,16 @@ export class Party {
   }
   /** Where the blanket goes for the page: nobody stands with his head behind the photograph and his boots under it. Metres along x, from where it is now. */
   private aside(now:number) {
-    const {holders,lens,stage}=this, {aspect}=this.theatre.camera
+    const {holders,lens,stage,aspect}=this
     if(!holders||this.heapSide>0)return now
     const {eye,aim,fov}=lens.rest(this.heapSide,1,9)
-    eyes.fov=fov;eyes.aspect=aspect
+    eyes.fov=lensFov(fov,aspect);eyes.aspect=aspect
     stage.localToWorld(eyes.position.set(...eye))
     eyes.lookAt(stage.localToWorld(spare.set(...aim)))
     eyes.updateMatrixWorld();eyes.updateProjectionMatrix()
     // How much of them is seen below the paper, from one step to the next away from the heap.
     const below=(x:number)=>holders.list.reduce((n,h)=>{
-      const p=stage.localToWorld(spare.set(h.x+x,this.ground(h.x+x,h.z),h.z)).project(eyes), wide=.42/(aspect*Math.tan(fov*Math.PI/360)*Math.max(.5,Math.hypot(h.x+x-eye[0],h.z-eye[2])))
+      const p=stage.localToWorld(spare.set(h.x+x,this.ground(h.x+x,h.z),h.z)).project(eyes), wide=.42/(aspect*Math.tan(eyes.fov*Math.PI/360)*Math.max(.5,Math.hypot(h.x+x-eye[0],h.z-eye[2])))
       if(p.x<-1-wide)return n
       const low=[-1,0,1].map(k=>edge(p.x+k*wide,aspect)).filter(e=>e!==undefined)
       return n+(low.length?Math.max(0,Math.max(...low)-p.y):0)
@@ -1091,7 +1106,7 @@ export class Party {
       ahead.subVectors(aim,eye).normalize()
       aside.set(-ahead.z,0,ahead.x).normalize()
       up3.crossVectors(aside,ahead)
-      spare.copy(eye).addScaledVector(ahead,far).addScaledVector(up3,tall*(.60+(play.phase==='great'&&play.men[0].state==='air'?1.3*(1-smoothstep(play.men[0].t,1.1,2.1)):0))).addScaledVector(aside,-this.heapSide*tall*.52*clamp(this.theatre.camera.aspect,.6,1.7))
+      spare.copy(eye).addScaledVector(ahead,far).addScaledVector(up3,tall*(.60+(play.phase==='great'&&play.men[0].state==='air'?1.3*(1-smoothstep(play.men[0].t,1.1,2.1)):0))).addScaledVector(aside,-this.heapSide*tall*.52*clamp(this.aspect,.6,1.7))
       if(!this.shone) {this.shone=true;this.sunAt.copy(spare)}
       // At this speed it goes up with them: only sideways and against the lens it is slow.
       this.sunAt.y=spare.y
@@ -1131,7 +1146,7 @@ export class Party {
     watchers.forEach(({id,path},i)=>cast.play(id,time,[{do:'toast',t:.4+i*.5},{do:'smile',t:-9},{do:'wave',t:1.2+i*.8,dur:1.3,arm:'L'}],{blocking:path}))
     const u=smoothstep(time,0,9)
     // The medal hangs on the left of the picture, so they stand on the right of it.
-    const shift=1.45*clamp(this.theatre.camera.aspect/1.6,.4,1.2)*smoothstep(time,2.5,calmly)
+    const shift=1.45*clamp(this.aspect/1.6,.4,1.2)*smoothstep(time,2.5,calmly)
     inside.eye.set(side*lerp(2.6,1.9,u)+shift*.53,lerp(1.35,1.25,u),lerp(-6.9,-6.2,u)+shift*.15*side)
     inside.aim.set(shift*.963,1.28,.6+shift*.269*side)
     inside.fov=44
@@ -1157,6 +1172,7 @@ export class Party {
       if(this.play.photographed&&men.every(m=>m.state==='hang')&&!this.wantsPhoto&&this.guestIs==='air')lens.apart=Math.max(lens.apart,1.75*smoothstep(men[0].t,2,2.6)*(1-smoothstep(men[0].t,4,4.6)))
       if(turning)lens.heads.y=lerp(lens.heads.y,(alone===undefined?(this.spots[0].y+this.spots[1].y)/2:this.spots[alone].y)+.35,.7)
       lens.page=this.paging
+      lens.tight=1.6/clamp(this.aspect,1.23,1.6)-1
       lens.heads.y-=this.play.phase==='fall'&&this.play.holds?(jerk(fallen(this.play.men))+(this.bob[0]+this.bob[1])/2)*.8:0
       lens.frame(dt,this.play,inside)
       this.shine(dt)
@@ -1197,6 +1213,7 @@ export class Party {
     this.stage.rotation.y=-this.stand!.yaw
     const away=this.aside(tooLate(this.heapSide))
     holders?.chase(()=>away)
+    if(this.flavour.heap==='mud'||this.flavour.heap==='dung')this.mud.value=1
     this.shed.fill(true)
     // Both stand in it with their wigs on, somebody else lies in the blanket, and the lens is there already: this is the picture that is taken.
     for(const k of [0,1] as const) {
@@ -1260,7 +1277,7 @@ const far=3.7
 const spring=(t:number)=>t<=0?0:1-Math.exp(-t*7.5)*Math.cos(t*11)
 
 /** Mud from cap to boots. Only eyes and teeth stay as they are. */
-function muddy(heroes:HeroPair,mud:{value:number}) {
+export function muddy(heroes:HeroPair,mud:{value:number},dung:boolean) {
   let paint:T.MeshLambertMaterial|undefined
   heroes.root.traverse(o=>{
     if(!(o instanceof T.Mesh)||!o.geometry.attributes.surf)return
@@ -1268,6 +1285,9 @@ function muddy(heroes:HeroPair,mud:{value:number}) {
     let part:T.Object3D|null=o
     while(part&&part.name!=='Mouth'&&part.name!=='Eye')part=part.parent
     const {surf}=o.geometry.attributes as Record<string,T.BufferAttribute>
+    // How far the muck stands open: over 1 is face. Cut in the shader, for the corners of the mesh are too far apart.
+    const open=dung?new Float32Array(surf.count):undefined
+    if(open)o.geometry.setAttribute('faceOpen',new T.BufferAttribute(open,1))
     // Whatever has ten more than its own number is clean, and twenty more is a face: it comes up out of the mud as they do.
     if(part) {for(let i=0;i<surf.count;i++)surf.setX(i,surf.getX(i)+10);return}
     if(o.name!=='Head · surface')return
@@ -1275,7 +1295,10 @@ function muddy(heroes:HeroPair,mud:{value:number}) {
     const eyes=o.parent!.children.filter(e=>e.name==='Eye'), at=o.geometry.attributes.position, dye=o.geometry.attributes.color, {x:ex,y:ey}=eyes[0].position
     for(let i=0;i<surf.count;i++) {
       const x=at.getX(i)+o.position.x, y=at.getY(i)+o.position.y, z=at.getZ(i)+o.position.z
-      if(z>2&&(Math.max(0,Math.abs(x)-Math.abs(ex))**2/30+(y-ey-.4)**2/21<1||y<ey&&dye&&Math.min(dye.getX(i),dye.getY(i),dye.getZ(i))>.5))surf.setX(i,surf.getX(i)+10)
+      // Out of the good heap come two faces that laugh: only cap and coat are brown.
+      const goggles=Math.max(0,Math.abs(x)-Math.abs(ex))**2/30+(y-ey-.4)**2/21
+      if(open)open[i]=Math.max(-2,2-Math.max(Math.min((x/8.6)**2+((y-ey+3.2)/8.4)**2,goggles),1+(2-z)*.25))
+      if(z>2&&(!dung&&goggles<1||y<ey&&dye&&Math.min(dye.getX(i),dye.getY(i),dye.getZ(i))>.5))surf.setX(i,surf.getX(i)+10)
       else if(z>1&&y<ey+4.5)surf.setX(i,surf.getX(i)+20)
     }
   })
@@ -1284,18 +1307,18 @@ function muddy(heroes:HeroPair,mud:{value:number}) {
   paint.onBeforeCompile=(shader,renderer)=>{
     before.call(paint,shader,renderer)
     shader.uniforms.mud=mud
-    shader.vertexShader='varying float vClean;varying float vFace;varying vec3 vClod;\n'+shader.vertexShader.replace('vSurf = surf;','vFace=step(19.5,surf);vClean=step(9.5,surf)-vFace;vSurf=surf-10.*vClean-20.*vFace;vClod=position;')
-    shader.fragmentShader='uniform float mud;\nvarying float vClean;varying float vFace;varying vec3 vClod;\nfloat muddy=0.,clod=0.;\n'+lumps+shader.fragmentShader
+    shader.vertexShader=(dung?'attribute float faceOpen;varying float vOpen;\n':'')+'varying float vClean;varying float vFace;varying vec3 vClod;\n'+shader.vertexShader.replace('vSurf = surf;',(dung?'vOpen=faceOpen;':'')+'vFace=step(19.5,surf);vClean=step(9.5,surf)-vFace;vSurf=surf-10.*vClean-20.*vFace;vClod=position;')
+    shader.fragmentShader=(dung?'varying float vOpen;\n':'')+'uniform float mud;\nvarying float vClean;varying float vFace;varying vec3 vClod;\nfloat muddy=0.,clod=0.;\n'+lumps+shader.fragmentShader
       // Here and there the jacket looks out, so that it is still them, and the hair has it all. mud goes from 1 to .55 as it falls off: then only some lumps are left on the face.
       .replace('#include <color_fragment>',`#include <color_fragment>
 clod=lumps(vClod*.16)*.68+lumps(vClod*.55)*.32;
-{float cloth=1.-min(1.,vSurf),off=clamp((1.-mud)/.45,0.,1.);muddy=smoothstep(0.,.4,mud)*(1.-smoothstep(.35,.65,vClean))*mix(1.,smoothstep(.36+.05*off,.40+.05*off,clod),cloth);
-float lump=mix(-.1,.53,off);muddy*=mix(1.,smoothstep(lump,lump+.05,clod),smoothstep(.2,.8,vFace));
+{float cloth=1.-min(1.,vSurf),off=clamp((1.-mud)/.45,0.,1.);muddy=smoothstep(0.,.4,mud)*(1.-smoothstep(.35,.65,vClean))${dung?'':'*mix(1.,smoothstep(.36+.05*off,.40+.05*off,clod),cloth)'};
+float lump=mix(-.1,.53,off);muddy*=mix(1.,smoothstep(lump,lump+.05,clod),smoothstep(.2,.8,vFace));${dung?'muddy*=1.-smoothstep(.97,1.03,vOpen);':''}
 float was=dot(diffuseColor.rgb,vec3(.3,.6,.1));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.150,.086,.045)*(.62+.35*sqrt(was))*(.62+.85*smoothstep(.34,.80,clod)),muddy);}`)
       // Wet in drops, not all over: a wet man, and no statue.
       .replace('#include <opaque_fragment>','outgoingLight+=muddy*(smoothstep(.56,.72,clod)*.22*sunGlint*vec3(1.,.95,.86)-sunGlint*.10-pow(1.-facing,3.)*vec3(.17,.20,.26));\n#include <opaque_fragment>')
   }
-  paint.customProgramCacheKey=()=>'party-mud'
+  paint.customProgramCacheKey=()=>dung?'party-dung':'party-mud'
 }
 
 /** A camera flashes at them from where the lens is: bright where they look at it, dark at the edge, and nothing on the valley behind them. */

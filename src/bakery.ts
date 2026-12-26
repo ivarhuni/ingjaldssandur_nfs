@@ -85,6 +85,8 @@ export class Bakery implements FieldMode {
     this.kept=resume?readBakery():fresh()
     this.stir=new Stir(k);this.fry=new Fry(k,this.stir);this.top=new Top(k,this.fry);this.feast=new Feast(k,ctx,this.fry,this.top)
     this.stations=[this.stir,this.fry,this.top,this.feast]
+    // The win is written before the place is cleared: they may leave while she still chews.
+    this.feast.eaten=()=>{kit.won();this.kept=fresh();keepBakery(this.kept)}
     this.top.onTop=tops=>{this.kept.tops=[...tops];keepBakery(this.kept)}
     ctx.stand?.([k.room.root,this.fry.root,this.feast.root])
     this.station=this.stations[parts.indexOf(this.kept.part)]
@@ -142,6 +144,7 @@ export class Bakery implements FieldMode {
   }
   /** What has been done is kept every second: he may leave whenever he likes. */
   private keep(dt:number) {
+    if(this.kit.saved)return
     const far=this.station.far??0
     if((this.since+=dt)<1||far===this.kept.far)return
     this.since=0;this.kept.far=far;keepBakery(this.kept)
@@ -169,7 +172,6 @@ export class Bakery implements FieldMode {
     this.phase='outro'
     this.feast.over=true
     const {k,kit}=this,at=k.world(-4.2,0,-14.2),yaw=-k.house.rotation.y
-    this.kept=fresh();keepBakery(this.kept)
     // From the table to the meadow in one soft change: the seats of those who come out are empty by then.
     kit.win({dissolve:true,summary:tr('Warm lummur for Adda Langamma','Heitar lummur handa Öddu Langömmu'),at:{x:at.x,z:at.z,yaw},from:kit.party&&this.beside(at,yaw),who:[...dancers],medal:{enamel:0xd98a2b,ribbon:[0xb3241f,0xf3eee2]}})
   }

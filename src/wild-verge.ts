@@ -1,3 +1,4 @@
+import { aheadSteps } from './ahead'
 import * as T from 'three'
 import { onAirfieldRoad } from './airfield-fields'
 import { bridge, isDescent, runout } from './descent'
@@ -105,7 +106,7 @@ export function* wildVergeSteps(land:ReturnType<typeof terrainFor>,time:T.Unifor
   const random=sequence(track.seed^0x65a849)
   const group=new T.Group()
   group.name='Wild verge'
-  yield* wildSteps()
+  yield* aheadSteps('prints', wildSteps(), 'print of the verge')
   const grass=plants(false),flower=plants(true),material=wildMaterial(track,time,light),shade=rootShade()
   const lane=saebolVergeMask(track)
   const field=openScenery(track)

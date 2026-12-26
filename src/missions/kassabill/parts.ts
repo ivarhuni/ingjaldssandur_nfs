@@ -3,6 +3,7 @@ import { covers, ways, type Cover, type Way } from './course'
 import { plain, type Traits } from './cart'
 import { ownStorage } from '../../own-storage'
 import { write } from '../../party/album'
+import type { MissionBook } from '../save'
 
 // What lies about on a farm and can be nailed on. Every find is good for some
 // part of the way and bad for none of the fun.
@@ -82,6 +83,10 @@ export function readShed(store:Pick<Storage,'getItem'>|undefined=ownStorage()):S
     const runs=whole(was.runs,9999)
     return {build,paint:whole(was.paint,5),best:whole(was.best,1e5),wins:whole(was.wins,999),marks,runs,way:runs&&ways.includes(was.way as Way)?was.way as Way:'heath'}
   } catch {return fresh}
+}
+/** Until 1.7.0 whoever left in the last picture had the rosette in the shed, and a place in the book after the finish: that is a race that was won. */
+export function tellShed(book:Pick<MissionBook,'part'|'finish'>,store:Pick<Storage,'getItem'>|undefined=ownStorage()) {
+  if(book.part('kassabill')===6&&readShed(store).wins)book.finish('kassabill')
 }
 export function keepShed(shed:Shed,store:Pick<Storage,'setItem'>|undefined=ownStorage()) {
   try {if(store)write(store,key,JSON.stringify(shed))} catch {/* a full or closed store never stops a race */}

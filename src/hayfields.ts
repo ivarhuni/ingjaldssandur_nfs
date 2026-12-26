@@ -1,6 +1,8 @@
 import * as T from 'three'
+import { begun, finished, notAhead } from './ahead'
 import { plots } from './hay-plots'
 import { rowsGLSL } from './hay-rows'
+import { advance, type Steps } from './steps'
 
 // Two metres per texel. Shearing the atlas along the valley keeps it
 // narrow even though the upper plots lie well east of the lower ones.
@@ -11,7 +13,7 @@ let pixels:Uint8Array<ArrayBuffer> | undefined
 // distances. Most of each long meadow needs only a flat fill. The sorted
 // crossing pairs handle the concave plots that wrap around the yards.
 const reach=20.5
-function* paintFields() {
+function* paintFields():Steps<Uint8Array<ArrayBuffer>> {
   const data=new Uint8Array(width*height*4)
   const distances=new Float64Array(width)
   const crossings:number[]=[]
@@ -69,20 +71,22 @@ function* paintFields() {
 
 // Share the existing menu preparation budget. A driver who launches
 // immediately finishes the same print synchronously during loading.
-let pending:ReturnType<typeof paintFields> | undefined
+let pending:ReturnType<typeof paintFields> | undefined, failed=false
 export function prepareHay(budgetMs:number) {
-  if(pixels)return true
-  const end=performance.now()+budgetMs
-  const print=pending??=paintFields()
-  do {
-    const result=print.next()
-    if(result.done) {
-      pixels=result.value
-      pending=undefined
-      return true
-    }
-  } while(performance.now()<end)
-  return false
+  if(pixels || failed && budgetMs!==Infinity)return true
+  const print=pending
+  // One that throws is no longer there to be finished.
+  pending=undefined
+  if(budgetMs===Infinity) pixels=finished(print,paintFields,'hay meadows')
+  else try {
+    const steps=print??begun('hay',paintFields()), step=advance(steps,budgetMs)
+    if(step.done) pixels=step.value
+    else pending=steps
+  } catch(error) {
+    failed=true
+    notAhead('hay meadows',error)
+  }
+  return !pending
 }
 
 /** Metres inside the edge of the nearest hay plot (-5 far from any), x and z from the valley's own origin. */
@@ -236,6 +240,8 @@ export const hayGLSL=/* glsl */`
       crop *= 1. + (age-.52)*vec3(.36,.19,-.062);
       vista = .48 + .52*vista;
     #endif
+    // Whoever looks down from the air sees between the stalks: there the ripe fields were a shout of yellow.
+    vista *= 1. - .65 * smoothstep(.10,.35,(cameraPosition.y - point.y) / range) * smoothstep(40.,90.,range);
     crop *= 1. + vista * (age-.44) * vec3(.86,.5,-.21);
     #if defined(HIGH_PASTURE) && !defined(WINTER)
       // Where the hay lies in rows the meadow piles it up (meadow.ts). From afar and from the air it is this.

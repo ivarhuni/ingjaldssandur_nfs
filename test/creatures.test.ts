@@ -5,6 +5,7 @@ import * as T from 'three'
 import { horseRow } from '../src/creatures/coats'
 import { Drove, lengthOf, stripFor } from '../src/creatures/drove'
 import { Fold, lots, type Car, type Home, type Land } from '../src/creatures/flock'
+import { Herd } from '../src/creatures/herd'
 import { keepPack, packOf } from '../src/creatures/pack'
 import { foldsOf, Obstacles, pastureLand, posted, verge } from '../src/creatures/pasture'
 import { Beast, Rig, sheepWay } from '../src/creatures/rig'
@@ -183,4 +184,37 @@ test('every course has flocks beside it, never on the road and never close to it
     }
     farm.traverse(o => { if (o instanceof T.Mesh) o.geometry.dispose() })
   }
+})
+
+test('animals near the lens move with every picture, and far ones take turns', () => {
+  const pack = loaded(), moved: number[][] = [], lens = new T.Vector3()
+  let now: number[] = []
+  const herd = new Herd<Beast>(pack, { count: pack.bones.length, write(a, dt) { a.fresh = false; a.time += dt; now.push(a.x) } }, 40, 'sheep', pack.measure.tall)
+  for (let i = 0; i < 40; i++) herd.beasts.push(new Beast(i < 4 ? 6 + i : 150, 0, 0, 1.1, 0))
+  for (let n = 0; n < 120; n++) { now = []; herd.update(1 / 120, [lens], () => 0); moved.push(now) }
+  assert.equal(moved[0].length, 40, 'everybody has a pose from the start')
+  for (const one of moved.slice(1)) {
+    assert.equal(one.filter(x => x < 20).length, 4)
+    assert.ok(one.length < 4 + 16, one.length + ' at once')
+  }
+  // Nobody loses time by it.
+  for (const a of herd.beasts) assert.ok(Math.abs(a.time - herd.beasts[0].time) < .2, a.time + ' of ' + herd.beasts[0].time)
+  // One that the lens jumps to moves at once.
+  herd.beasts[30].fresh = true
+  herd.update(1 / 120, [lens], () => 0)
+  lens.set(148, 0, 0)
+  now = []
+  herd.update(1 / 120, [lens], () => 0)
+  assert.equal(now.filter(x => x === 150).length, 36)
+  herd.dispose()
+})
+
+test('the next stop of the tour does not take the shadow from under the sheep of all that follow', async () => {
+  const { spots } = await import('../src/creatures/afar'), { dispose } = await import('../src/scene-assets'), { Group } = await import('three')
+  const picture = (mesh: ReturnType<typeof spots>) => (mesh.material as import('three').MeshBasicMaterial).map!
+  const last = spots(4, 'sheep'), scene = new Group().add(last), next = spots(4, 'sheep')
+  // This is how a stop goes when the tour goes on: its pixels are let go too.
+  dispose(scene, new Set())
+  assert.equal(picture(last).image, null)
+  for (const mesh of [next, spots(4, 'sheep')]) assert.equal(picture(mesh).image?.width, 32)
 })

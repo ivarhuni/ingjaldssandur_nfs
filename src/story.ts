@@ -16,7 +16,8 @@ import { StoryHud } from './story-hud'
 import { notes, pitches, stroke } from './story-song'
 import { storyFloor } from './story-floor'
 import { pageWipes } from './mission-house'
-import { lineSeconds, storyVoiceId } from './story-voice'
+import { lineSeconds, outroVoiceId, storyVoiceId } from './story-voice'
+import { closing, farewell } from './closing'
 import { StoryWorld } from './story-world'
 import { makePasture } from './story-pasture'
 import { StoryCinema } from './story-cinema'
@@ -33,6 +34,9 @@ import { chaseView, framing } from './story-chase'
 import { dialOf } from './speedo'
 import { rideGuide } from './way-ride'
 import { storyWay } from './way-story'
+
+/** Here the second closing line answers the first: they stay together, and wait for the photograph. */
+const talks:readonly string[]=['mow','bale','rubbish','feed','snowmobile']
 
 export class Story implements FieldMode {
   readonly story:StoryPlay
@@ -225,7 +229,8 @@ export class Story implements FieldMode {
 
   advance() {
     if(this.ended || this.film)return
-    this.story.advance()
+    if(this.story.parted)this.story.close()
+    else this.story.advance()
     this.settle()
   }
 
@@ -245,6 +250,30 @@ export class Story implements FieldMode {
     this.stood=id===this.standing?this.stood+dt:0
     this.standing=id
     return !!id && !this.sagaBusy && this.stood>=lineSeconds(id)
+  }
+
+  private left=closing
+  /** The last thing is done. It is seen for a moment, and then the blanket has them. The bonfire and a film end in their own time. */
+  private part(dt:number) {
+    const {story,ctx:{kit}}=this,{chapter}=story
+    if(story.phase!=='outro' || this.ending || !kit || chapter.id==='bonfire')return
+    story.parted=true
+    // Whoever speaks finishes first.
+    if(!story.quietLeg)return
+    if(this.left===closing) {
+      const lines=chapter.outro.map((line,i)=>({id:outroVoiceId(chapter,i),line})), now=talks.includes(chapter.id)?0:1
+      farewell(kit,now?lines[0]:undefined,lines.slice(now))
+    }
+    this.left-=dt
+    if(this.left<=0)story.close()
+  }
+
+  /** A beat has the lens over the last picture. Only the words and the clock run on; when it is over the lens goes back first, and then the blanket has them. */
+  closes(dt:number,back:()=>void) {
+    if(this.ended)return
+    if(this.overstayed(dt))this.lineEnded()
+    this.part(dt)
+    if(this.story.phase==='done') {back();this.finish()}
   }
 
   private settle() {
@@ -269,6 +298,7 @@ export class Story implements FieldMode {
     story.update(dt,run,input)
     if(playing && (story.phase==='outro'||story.phase==='done'))sagaCar.light(story.chapter.id)
     if(this.overstayed(dt))this.lineEnded()
+    this.part(dt)
     if(story.phase==='done') {this.finish();return}
     // After the story's turn, so a vehicle it re-placed reads as recovered.
     this.impacts.step(dt,run,this.ctx.ground(run.x,run.z))

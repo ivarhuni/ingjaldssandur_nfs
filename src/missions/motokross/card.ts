@@ -5,6 +5,7 @@ export const card: MissionCard = {
   id: 'motokross',
   group: 'race',
   order: 20,
+  parts: 3,
   title: () => tr('Motocross in the gravel pit', 'Mótorkross í malarnámunni'),
   line: () => tr('Jump and land. Three laps.', 'Stökkva og lenda. Þrír hringir.'),
   errand: () => tr('Ride three laps and jump', 'Keyrið þrjá hringi og stökkvið'),

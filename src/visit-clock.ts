@@ -6,7 +6,7 @@ import type { Drive } from './types'
 export class VisitClock {
   private phase=''
   private time=0
-  constructor(private readonly ending:number) {}
+  constructor(public ending:number) {}
   /** True on the frame in which the phase is over by itself. */
   due(phase:string,dt:number,input:Pick<Drive,'throttle'|'item'>) {
     if(phase!==this.phase) {this.phase=phase;this.time=0}

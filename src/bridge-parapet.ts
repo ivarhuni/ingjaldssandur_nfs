@@ -4,6 +4,9 @@ import type { Batch, Frame } from './road'
 import { terrainFor } from './terrain-height'
 import type { Track } from './types'
 
+/** The low walls of the bridge as a car meets them: metres from the middle of the lane to the inner face, how thick, and how high over the deck. */
+export const parapet = { inner: descentWidth(bridge)/2+.035, thick: .27, high: .55 }
+
 type Fittings = { steel: Batch, lenses: Batch }
 
 // Shear the printed strips vertically to keep both ends flush with

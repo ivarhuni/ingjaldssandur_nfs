@@ -95,13 +95,13 @@ export function farmLife(p: Frame, id: string, w: number, d: number, free: Free)
   }
 }
 
-/** The wall of an old home field, long since grown over, in the frame of its farm. */
+/** The wall of an old home field, long since grown over, in the frame of its farm. It stands on the grass beside the hayfields (hay-plots.ts): nobody mows through a wall. */
 export const homeWalls: Record<string, readonly (readonly [number, number])[]> = {
-  brekka: [[-41, -34], [-47, -12], [-44, 6]],
-  hraun: [[-31, -36], [-39, -12], [-37, 14]],
-  astun: [[34, -30], [40, -4], [35, 24]],
+  brekka: [[-21, -42], [-18.5, -30], [-20, -10]],
+  hraun: [[-14, -27], [-34, -12.5], [-37, 14]],
+  astun: [[26, 27], [44, 25.5], [64, 23]],
   vonarland: [[-25, -24], [-31, 2], [-25, 24]],
-  west: [[22, -34], [29, -8], [26, 14]],
+  west: [[22, -34], [29, -8], [27, 3]],
 }
 const pieces = ['ruin-a', 'ruin-b', 'ruin-c'] as const
 export function homeField(p: Frame, id: string, clear: Free) {

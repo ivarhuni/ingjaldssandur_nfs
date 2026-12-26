@@ -1,4 +1,6 @@
 import type { Car, Tune } from './types'
+import { boltFlank, boltRoof } from './bolt-livery'
+import { hasBolt } from './cars'
 import { volvoDoor, volvoFlank, volvoName, volvoTop } from './volvo-livery'
 
 // Developed panels in the livery atlas. The wheel centres are near x=310
@@ -7,7 +9,7 @@ const ink='#0b1019', cream='#fff2ce', ice='#f7f9fb'
 type Canvas = CanvasRenderingContext2D
 
 export function racingPanels(c:Canvas,car:Car,tune:Tune,number:string,accent:string) {
-  const id=car.id
+  const id=car.id, bolt=!!tune.bolt && hasBolt(car)
   // White enamel is not as bright as paper: with a little less it keeps its shape in the sun.
   if(id==='corolla')accent='#'+[1,3,5].map(i=>Math.round(parseInt(accent.slice(i,i+2),16)*.95).toString(16).padStart(2,'0')).join('')
   const fill=(tint:string,x:number,y:number,w:number,h:number)=>{
@@ -33,7 +35,9 @@ export function racingPanels(c:Canvas,car:Car,tune:Tune,number:string,accent:str
     c.fillText(text,x,y,width)
   }
   function flank() {
-    if(id==='cx30'){
+    if(bolt){
+      boltFlank(c,tune.paint,tune.accent)
+    } else if(id==='cx30'){
       // One long brush stroke below the shoulder. The parallel cuts
       // pull the silver around the rear wheel without masking the red.
       ribbon(ink,'M0 320 Q615 334 890 212 T1536 15 L1536 60 Q1228 80 925 348 L0 384 Z')
@@ -223,7 +227,10 @@ export function racingPanels(c:Canvas,car:Car,tune:Tune,number:string,accent:str
     else if(id==='volvo')c.translate(...volvoDoor)
     else if(id==='cx3')c.translate(655,219)
     else c.translate(id==='cx30'?641:id==='lancer'?692:id==='legacy01'||id==='legacy03'?676:606,id==='lancer'?166:174)
+    // The lightning needs the lower half of the door: the number moves up and gets smaller.
+    if(bolt)c.translate(-9,-82)
     if(right)c.scale(-1,1)
+    if(bolt)c.scale(.76,.76)
     if(id==='corolla')c.scale(.88,.88)
     doorNumber()
     c.restore()
@@ -274,6 +281,8 @@ export function racingPanels(c:Canvas,car:Car,tune:Tune,number:string,accent:str
   const band=(x:number,w:number,tint:string)=>fill(tint,x,0,w,1024)
   if(id==='volvo'){
     volvoTop(c,accent,number)
+  }else if(bolt){
+    boltRoof(c,tune.paint,tune.accent)
   }else if(id==='cx30'){
     band(144,7,accent)
     poly(ink,162,0,224,0,213,319,199,641,209,1024,146,1024)

@@ -27,7 +27,7 @@ const step = 1 / 30
 /** What a mission's lens has in this moment. */
 const shown = (m: unknown) => { const it = m as { lens(dt: number): void; fov: number }; it.lens(0); return it.fov }
 
-test('whoever only holds W shears both, spins, knits and wears it in three to six minutes, and the lens never jumps', () => {
+test('whoever only holds W shears both, spins, knits and wears it in about two and a half minutes, and the lens never jumps', () => {
   const { mission, ends, seen } = visit(), was = new T.Vector3().copy(seen.eye), look = new T.Vector3().subVectors(seen.aim, seen.eye).normalize(), now = new T.Vector3(), spent: Record<string, number> = {}
   let t = 0, most = 0, turn = 0
   for (; t < 420 && !ends.length; t += step) {
@@ -41,7 +41,7 @@ test('whoever only holds W shears both, spins, knits and wears it in three to si
   }
   if (process.env.WOOL_SHOW) console.log('whole', t.toFixed(1), 'lens', most.toFixed(2), 'm/s', turn.toFixed(0), 'deg/s', JSON.stringify(spent, (_, v) => typeof v === 'number' ? +v.toFixed(1) : v))
   assert.equal(ends.length, 1)
-  assert.ok(t > 170 && t < 360, 'it took ' + t)
+  assert.ok(t > 125 && t < 165, 'it took ' + t)
   mission.dispose()
 })
 /** The whole of it with these keys, in coarser steps: the lengths of the parts, and what was reached on the way. */
@@ -134,8 +134,9 @@ test('its lengths and its counts are those of the direction', () => {
   const sum = (...ids: string[]) => acts.filter(a => ids.includes(a.id)).reduce((n, a) => n + a.secs, 0)
   // From one part into the next, the choice of the yoke left out, and the end.
   for (const [name, secs] of [['to the wheel', sum('kitchen')], ['to the samples', sum('samples')], ['to the needles', sum('needles')], ['over his head', sum('dressing')]] as const) assert.ok(secs >= 2 && secs <= 4, name + ' ' + secs)
-  assert.ok(sum('outside', 'still') <= 12)
-  assert.ok(swapAt.kitchen < sum('kitchen') && swapAt.dressing < sum('dressing') && swapAt.outside < sum('outside'))
+  // He has it on, his arms come through, and then they leap in it.
+  assert.ok(acts.at(-1)!.id === 'sleeves' && sum('sleeves') >= 1.5 && sum('sleeves') <= 2)
+  assert.ok(swapAt.kitchen < sum('kitchen') && swapAt.dressing < sum('dressing'))
   for (const ids of [['white-1', 'turn-1', 'white-2'], ['brown-1', 'turn-2', 'brown-2'], ['spin-1', 'spin-2'], ['knit']]) assert.ok(sum(...ids) >= 20 && sum(...ids) <= 60, ids.join())
   assert.equal(Object.keys(words).length, 3)
 })

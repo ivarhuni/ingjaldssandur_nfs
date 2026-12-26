@@ -23,6 +23,7 @@ export interface Win {
   readonly at?: { x: number, z: number, yaw: number }, readonly from?: Readonly<Record<'aron' | 'joi', { readonly x: number, readonly y: number, readonly z: number }>>, readonly machine?: import('three').Object3D
   readonly stay?: boolean
   readonly who?: readonly string[]
+  readonly crowd?: true
   readonly medal?: { enamel?: number, ribbon?: readonly [number, number], picture?: string }
 }
 export interface GuideStep {
@@ -43,6 +44,8 @@ export interface Frame {
   /** The strip top left, once a frame while they play. The plain one has none. */
   steps?(done: number, total: number, look?: { readonly title?: string, readonly part?: number }): void
   wipes(...kinds: string[]): void
+  /** The win is written now, though a last picture still runs before win(). */
+  won?(score?: number): void
   win(win: Win): void
   /** The celebration, once it has begun: which part of it, and whether its page stands there. */
   readonly party?: { readonly done: boolean, readonly play: { readonly phase: string } }

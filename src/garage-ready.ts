@@ -1,9 +1,11 @@
 import type * as T from 'three'
 import { ShaderMaterial, type Material } from 'three'
+import { aheadNow } from './ahead'
+import { linkAhead } from './link-ahead'
 import { materialsOf } from './pristine'
 import { dispose } from './scene-assets'
 import { advance, type Steps } from './steps'
-import type { Car, VehicleModel } from './types'
+import type { Car, Tune, VehicleModel } from './types'
 
 // Nothing in the workshop is drawn before its programs have linked. The driver
 // links beside the game, but whoever draws too early waits for it, and for all
@@ -19,7 +21,7 @@ const programsOf = (renderer: T.WebGLRenderer, root: T.Object3D) =>
 
 /** Starts linking everything under root as scene lights it. Ask the answer whether it is done. */
 export function link(renderer: T.WebGLRenderer, root: T.Object3D, view: T.Camera, scene: T.Object3D, patience = 3000) {
-  renderer.compile(root, view, scene as T.Scene)
+  linkAhead(renderer, root, view, scene)
   renderer.getContext().flush()
   const until = performance.now() + patience
   let left = [...new Set(programsOf(renderer, root))]
@@ -38,6 +40,8 @@ export function ring<A>(all: readonly A[], at: number): A[] {
   return out
 }
 
+/** Two builds with the same key look the same. The nitrous is not in it: nobody sees the bottles. */
+export const buildKey = ({ id }: Pick<Car, 'id'>, t: Tune) => [id, t.kit, t.paint, t.accent, t.wing, t.neon, !!t.bolt, t.spoiler, t.rim, t.finish, t.tyres, t.cab].join('/')
 /** Vehicles built alike share nearly all their programs. */
 export const buildOf = ({ id }: Pick<Car, 'id'>) => ['massey', 'motorbike', 'lundi', 'toggi', 'rover'].find(own => id.startsWith(own)) ?? 'road'
 
@@ -58,8 +62,15 @@ export class GarageAhead {
   constructor(private readonly renderer: T.WebGLRenderer, private readonly queue: Car[],
     private readonly build: (car: Car) => Steps<VehicleModel>, private readonly start: (root: T.Object3D) => () => boolean) {}
 
-  /** True once every vehicle has been through. */
+  /** True once every vehicle has been through. One that cannot be made is left to whoever chooses it. */
   step(budgetMs: number) {
+    let done = false
+    if (aheadNow('garage', () => { done = this.slice(budgetMs) }, 'a vehicle of the workshop')) return done
+    if (this.waiting) dispose(this.waiting.root)
+    this.waiting = this.steps = undefined
+    return false
+  }
+  private slice(budgetMs: number) {
     if (this.waiting) {
       if (!this.waiting.ready()) return false
       this.keep(this.waiting.root)

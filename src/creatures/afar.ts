@@ -23,7 +23,9 @@ function soft() {
 /** Dark spots under animals that throw no shadow of their own any more. */
 export function spots(room: number, name: string) {
   const plane = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)
-  const mesh = new T.InstancedMesh(plane, new T.MeshBasicMaterial({ map: soft(), color: 0x0a0f0a, transparent: true, opacity: .5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), room)
+  // The pixels are the same for all, the picture is its own: a scene that is dropped empties the pictures it had.
+  const map = soft().clone()
+  const mesh = new T.InstancedMesh(plane, new T.MeshBasicMaterial({ map, color: 0x0a0f0a, transparent: true, opacity: .5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), room)
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
   mesh.name = 'Creatures · ' + name + ' spots'
   mesh.frustumCulled = false

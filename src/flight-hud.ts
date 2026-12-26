@@ -211,6 +211,8 @@ export function flightPanel(ctx:FieldContext,play:FlightPlay,voice?:{readonly li
       flown||=phase==='drive' && play.speed>8
       if(heli)rescue()
       sign()
+      // The kit has the last word: it goes on over the leap.
+      if(phase==='outro')return
       if(phase!=='drive') {
         if(line!==play.line) {
           line=play.line

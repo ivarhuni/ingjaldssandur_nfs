@@ -80,7 +80,7 @@ test('the rescue is told as it is flown: each prompt with its instruction, one v
   for(let i=1;i<said.length;i++) {
     const before=said[i-1],now=said[i]
     if(heliCues[now.index].kind!=='count')
-      assert.ok(now.at>=before.end-.4-1e-9,now.id+' at '+now.at.toFixed(2)+' cuts '+before.id)
+      assert.ok(now.at>=before.end+.1,now.id+' at '+now.at.toFixed(2)+' cuts '+before.id)
     assert.notEqual(now.id,before.id,'twice in a row at '+now.at.toFixed(2))
   }
   // On every leg of rings somebody holds his tongue for a good while.
@@ -90,7 +90,7 @@ test('the rescue is told as it is flown: each prompt with its instruction, one v
   for(const cue of heliCues)if(cue.kind!=='intro' && cue.kind!=='count')
     assert.equal(said.filter(s=>s.id===cue.id).length,1,cue.id)
   assert.equal(said.at(-1)!.id,'host-heli-outro-1')
-  assert.ok(Math.abs(said.at(-1)!.at-outro-2)<.05)
+  assert.ok(Math.abs(said.at(-1)!.at-outro)<.05)
 })
 
 test('an unanswered prompt is told once and done for him after 4 s, without a word of nagging',()=>{

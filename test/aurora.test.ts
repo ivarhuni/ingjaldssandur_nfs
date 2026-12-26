@@ -3,9 +3,10 @@ import test from 'node:test'
 import * as T from 'three'
 import { aurora } from '../src/aurora'
 import { deep, farthest, floors, highest, lean, lowest, nearest, weights } from '../src/aurora-field'
-import { gatherLight, layLight, noLight, plainLight } from '../src/aurora-light'
+import { gatherLight, layLight, noLight, plainLight, snowyLight } from '../src/aurora-light'
 import { AuroraMood, actAt, arcCount } from '../src/aurora-mood'
 import { auroraRace } from '../src/aurora-race'
+import { activateGraphics, holdGraphics } from '../src/graphics'
 import { auroraSlot, lampNumber } from '../src/lamp-light'
 import { makeSky } from '../src/sky'
 import { racingTracks } from '../src/tracks'
@@ -142,6 +143,22 @@ test('a slope that looks at the bright side of the sky gets more of its light', 
   assert.ok(lampNumber(auroraSlot + 1, 3) > 0)
   noLight()
   assert.equal(lampNumber(auroraSlot + 1, 3), 0)
+})
+
+test('the northern lights tint the snow of Medium and Low and do not paint it', t => {
+  t.after(holdGraphics())
+  const lamp = (c: number) => lampNumber(auroraSlot + c, 3), camera = new T.PerspectiveCamera()
+  const bright = (by: ArrayLike<number>, i: number) => .2126 * by[i] + .7152 * by[4 + i] + .0722 * by[8 + i]
+  for (let i = 0; i < 4; i++) assert.ok(Math.abs(bright(snowyLight, i) - bright(plainLight, i)) <= .05 * Math.abs(bright(plainLight, i)), 'as much light as before')
+  for (const quality of ['medium', 'low'] as const) for (const winter of [false, true]) {
+    activateGraphics({ quality })
+    const sky = makeSky(racingTracks[0], 'aurora', winter)
+    sky.update(1 / 60, camera)
+    // On snow the blue leads, as in every night, and green comes after it. On grass the green may lead.
+    if (winter) assert.ok(lamp(2) > lamp(1) && lamp(1) < 2.2 * lamp(0), quality + ': ' + [0, 1, 2].map(lamp).join(' '))
+    else assert.ok(lamp(1) > 2 * lamp(2), quality)
+    ;((sky.root.children[0] as T.Mesh).material as T.Material).dispose()
+  }
 })
 
 test('a night sky lights the land, a day leaves nothing of it', () => {

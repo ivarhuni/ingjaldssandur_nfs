@@ -91,11 +91,14 @@ export class KubbMatch {
     if(resume) {
       this.round=saved.round
       this.score=saved.score
-    }
+    // Begun anew is begun anew, also for whoever leaves in the introduction.
+    } else if(saved.round)this.save(0)
   }
   get team(){return kubbTeams[this.round]}
   get targets(){return this.home?this.rivals:this.brekka}
   get complete(){return this.result==='win' && this.round===kubbTeams.length-1}
+  /** The last king lies: the Cup is theirs, though the lens still looks at him. */
+  crowned=false
   get ready(){return this.phase==='drive' && this.home && !this.shot && this.time>=0}
   /** The blocks are up again and a stick is there to throw. */
   get armed(){return this.time>=-.3}
@@ -153,15 +156,19 @@ export class KubbMatch {
   private throw(offset:number) {
     const {targetX,targetZ,lane,home}=this
     this.shot={home,lane,x:targetX+offset,z:targetZ,fromX:(home?hand:theirHand).x,fromZ:(home?hand:theirHand).z,
-      time:lane===king?.62:.82,age:0,hit:Math.abs(offset)<=this.tolerance,look:looks[this.thrown++%looks.length]}
+      time:lane===king?.62:.82,age:0,hit:Math.abs(offset)<=this.tolerance,look:lane===king && this.round===kubbTeams.length-1?1:looks[this.thrown++%looks.length]}
+  }
+  /** The king falls. It is written down while he does, not when the lens has seen enough of him. */
+  private fell() {
+    this.crowned=this.round===kubbTeams.length-1
+    this.score+=basePoints+Math.max(0,50-10*this.misses)
+    if(this.crowned)this.best=Math.max(this.best,this.score)
+    this.save(this.crowned?0:this.round+1)
   }
   private finishThrow(shot:Throw) {
     if(shot.hit && shot.lane===king) {
       this.result='win'
       this.phase='outro'
-      this.score+=basePoints+Math.max(0,50-10*this.misses)
-      if(this.complete)this.best=Math.max(this.best,this.score)
-      this.save(this.complete?0:this.round+1)
       return
     }
     if(--this.left===0) {
@@ -189,6 +196,7 @@ export class KubbMatch {
       shot.age+=dt
       if(age<shot.time && shot.age>=shot.time) {
         if(shot.hit && shot.lane!==king)this.targets[shot.lane]=false
+        else if(shot.hit)this.fell()
         if(shot.home) {
           if(shot.hit)this.inRow=0
           else {this.misses++;this.inRow++}

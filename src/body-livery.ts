@@ -4,8 +4,10 @@ import { CanvasTexture, SRGBColorSpace } from 'three'
 import type { Car, Tune } from './types'
 import { paintWord } from './wordmark'
 import { racingPanels } from './body-stripes'
+import { boltGlass } from './bolt-livery'
 import { paintPlate } from './plates'
 import { repaintable } from './plate-repaint'
+import { hasBolt } from './cars'
 import type { UV } from './body-mesh'
 
 export const atlas = (x: number, y: number): UV => [x / 2048, 1 - y / 1024]
@@ -60,6 +62,7 @@ export function makeLivery(car: Car, tune: Tune, number: string, cut = false): C
     c.fillStyle = accent
     c.fillRect(996, 902, 529, 122)
     c.globalAlpha = 1
+    if (tune.bolt && hasBolt(car)) boltGlass(c)
   } else c.fillRect(0, 918, 1525, 100)
   const estate = car.id === 'volvo'
   const model = estate ? 'V O L V O' : car.model.toUpperCase()

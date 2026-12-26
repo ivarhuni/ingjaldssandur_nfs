@@ -12,6 +12,7 @@ import { terrainFor } from '../src/terrain-height'
 import { tracks } from '../src/tracks'
 import { makeWorld } from '../src/world'
 import { active, backwardsLiterals } from './shader-text'
+import { sum } from './glsl-sums'
 
 const beach = tracks.find(t => t.id === 'saebol')!
 const landName = 'ÍslandsDEM | valley floor and basalt plateaus'
@@ -362,4 +363,11 @@ test('whoever walks leaves a print under each foot in turn, and whoever stays st
   press.dispose()
   assert.equal(snowKeeps(0,0),false)
   footprint(who,0,0,0,0)
+})
+
+test('the steep turf bank of a river keeps its snow, and a mountain as steep does not', () => {
+  const {text} = season(highLand('day'),true,'day'), found = [...text.matchAll(/catches = mix\(catches,(smoothstep\([^;]*\)),\(1\. - stony\) \* \(1\. - wall\)\);/g)]
+  assert.equal(found.length,1)
+  const catches = sum(found[0][1]), at = (mount: number) => catches({mount, up: {y: .6}, small: {r: .5}})
+  assert.ok(at(0) > .99 && at(1) < .4, at(0) + ' and ' + at(1))
 })

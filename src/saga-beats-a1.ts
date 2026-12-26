@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { closing } from './closing'
 import { prologue } from './prologue'
 import type { BeatContext, SagaUnit } from './saga-beats'
 import type { Story } from './story'
@@ -50,53 +51,59 @@ function finishArch(root:T.Group,story:Story['story'],ground:(x:number,z:number)
   }
 }
 
-// The gate closes behind the three ewes: four seconds in the original field.
-// Checkpoints, steering and the page stay in charge of the mission.
+/** The gate falls to in this much of the last picture, and how much quicker than it was drawn. */
+const shutIn=1.35, brisk=2.64/shutIn
+// The gate closes behind the three ewes, in the same seconds in which the page
+// ends (closing.ts). Its words stay on the glass, and its clock runs on.
 export function sheepBeats({field,ctx}:BeatContext) {
   if(!field||!ctx||!('story' in field))return
-  const {story}=field as Story
+  const page=field as Story, {story}=page
   const {ground}=ctx,arch=finishArch(ctx.root,story,ground)
   const sign=ctx.root.getObjectByName('The way')
   const eye=new T.Vector3(),aim=new T.Vector3()
   const drive=field.update.bind(field),advance=field.advance.bind(field),dispose=field.dispose.bind(field)
-  let closing=false,closed=false,age=0,hidden=false,shown=false
+  let shutting=false,closed=false,age=0,shown=false,hidden:HTMLElement[]=[]
   arch(0)
   const release=()=>{
-    if(!closing)return
+    if(!shutting)return
     arch(4)
-    field.sagaBusy=false
-    ctx.hud.hidden=hidden
+    for(const part of hidden)part.hidden=false
+    hidden=[]
     if(sign)sign.visible=shown
-    closing=false
+    shutting=false
   }
-  field.advance=()=>closing?release():advance()
+  field.advance=()=>{release();advance()}
   field.dispose=()=>{release();dispose()}
   field.update=(dt,input)=>{
-    if(!closing){
+    if(!shutting){
       drive(dt,input)
       if(closed||story.phase!=='outro')return
-      closed=closing=true
+      closed=shutting=true
       age=0
-      field.sagaBusy=true
-      hidden=ctx.hud.hidden
-      ctx.hud.hidden=true
+      // Whoever speaks stays in the picture, with his words.
+      hidden=([...ctx.hud.children??[]] as HTMLElement[]).filter(part=>!part.hidden&&!part.classList.contains('mission-kit'))
+      for(const part of hidden)part.hidden=true
       if(sign){shown=sign.visible;sign.visible=false}
     }
-    if(input.item){release();return}
+    else {
+      page.closes(dt,release)
+      if(!shutting)return
+    }
     const before=age
     age+=dt
-    arch(age)
+    arch(age*brisk)
     const pen=story.route[1][0],house=marks['brekka.house']
     const yaw=Math.atan2(pen.x-house.x,pen.z-house.z)
     // Include the stopped Mazda, the flock and the unlit roof. Rise
     // above the verge as the leaves meet so the lambs stay in sight.
-    const u=smooth(age,0,4),boom=18.75+u*1.74
+    const u=smooth(age,0,closing),boom=18.75+u*1.74
     eye.set(pen.x+boom*Math.sin(yaw),0,pen.z+boom*Math.cos(yaw))
     eye.y=ground(eye.x,eye.z)+3.16+u*1.09
     aim.set(pen.x-2.6*Math.cos(yaw),ground(pen.x,pen.z)+1.52,pen.z+2.6*Math.sin(yaw))
-    if(before<2.58&&age>=2.58)ctx.sceneCue?.('thunk',{gain:.57})
+    if(before*brisk<2.58&&age*brisk>=2.58)ctx.sceneCue?.('thunk',{gain:.57})
     ctx.draw(eye,aim,43,dt)
-    if(age>=4)release()
+    // Without the frame of the missions nobody ends the page: the gate gives the lens back by itself.
+    if(!ctx.kit&&age>=closing)release()
   }
 }
 

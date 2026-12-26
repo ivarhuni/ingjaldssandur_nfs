@@ -52,6 +52,16 @@ export class KeptPrograms {
     return this.shaders
   }
 
+  /** Something else goes before the next scene is drawn: a race that was made ready and is not driven. Its programs wait with the rest. */
+  holdMore() {
+    const known=new Set(this.held)
+    for(const program of (this.renderer.info.programs ?? []) as unknown as Program[]) if(!known.has(program)) {
+      program.usedTimes++
+      this.held.push(program)
+    }
+    waiting=this.shaders
+  }
+
   /** The workshop or the tour comes next, not a race. What they throw away goes at once. */
   settle() { if(waiting===this.shaders) waiting=undefined }
 

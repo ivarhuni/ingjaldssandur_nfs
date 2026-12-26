@@ -2,6 +2,7 @@
 // the single-file build offline. All driving is through browser inputs.
 import assert from 'node:assert/strict'
 import { checkRenderer } from './check-renderer.mjs'
+import { inHand, menuRows } from './menu-rows.mjs'
 
 const lessons=['throttle','steer','brake','nitro','drift','pad','turbo','bale','tyre','oil','shield','magnet','gear','reset','camera']
 const controls=['throttle','steer','brake','boost','handbrake','item','camera','reset','pause','restart','shiftUp','shiftDown','clutch']
@@ -12,7 +13,7 @@ for(const language of ['is','en']) await checkRenderer('aurora/practice',async({
   const title=is?'Æfingasvæði':'Training Ground'
   const item=is?'V':'K'
   const snap=name=>shot(version+'-'+language+'-'+name)
-  const focus=()=>page.evaluate(()=>document.activeElement?.dataset.act)
+  const focus=()=>page.evaluate(inHand)
   const hud=page.locator('.training-hud')
   const cue=hud.locator('.training-cue')
   const binding=name=>page.locator('[data-training-binding="'+name+'"]')
@@ -56,13 +57,14 @@ for(const language of ['is','en']) await checkRenderer('aurora/practice',async({
     await click('settings')
     await click('controls')
     await screen('controls')
-    const io=id=>page.locator('[data-io="'+id+'"]').click()
-    await io('keyboard')
+    const io=id=>click('io-'+id)
+    assert.equal(await menuRows(page).value('io-tab'),'Keyboard')
     await io('item')
     await io('bind')
     await key('k')
     await io('done')
-    await io('close')
+    await click('back')
+    await screen('settings')
     await key('Escape')
     await screen('home')
   }
@@ -120,10 +122,11 @@ for(const language of ['is','en']) await checkRenderer('aurora/practice',async({
   await button(7,0)
   assert.equal(await focus(),'resume')
   assert.equal(await hud.isVisible(),false)
-  assert.ok((await page.locator('.overline').textContent()).includes(title))
+  await menuRows(page).still()
+  assert.ok((await page.locator('#shore .sl-page:not([inert]) .sl-over').textContent()).includes(title))
   assert.equal(await hud.getAttribute('data-earned'),'1')
   const stopped=await hud.locator('.training-speed').textContent()
-  await fits(page.locator('.overlay .menu button'))
+  await fits(page.locator('#shore .sl-page:not([inert]) .sl-name'))
   await snap('pause')
   await choose('training-controls')
   await screen('training-controls')
@@ -262,7 +265,7 @@ for(const language of ['is','en']) await checkRenderer('aurora/practice',async({
   assert.equal(await hud.count(),0)
   await key('Escape')
   await screen('pause')
-  assert.match(await page.locator('.overline').textContent(),/Hraun/)
+  assert.match(await page.locator('#shore .sl-page:not([inert]) .sl-over').textContent(),/Hraun/)
   assert.equal(await action('training-controls').count(),0)
   await click('home')
   await screen('home')

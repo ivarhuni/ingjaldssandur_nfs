@@ -32,27 +32,27 @@ function goes(body:MiniElement,clip:string,frame:(dt:number)=>void) {
   assert.ok(Math.abs(seconds-said.duration-plateRest)<=step+1e-6,clip+': '+seconds.toFixed(2)+' s for a voice of '+said.duration)
 }
 
-test('on the rides: the welcome also when he drives off at once, and the ending',async t=>{
+test('on the rides: the welcome also when he drives off at once',async t=>{
   const {trailPanel}=await import('../src/trailride-hud')
-  for(const [kind,onTrail] of [['quad',false],['quad',true],['six',false],['sled',false],['sled',true]] as const)for(const end of [false,true]) {
-    const body=miniDocument(t), play={kind,phase:end?'outro':'intro',time:0,target:0,touched:false,stopped:false,run:{speed:0},route:{stops:[0,1,2,3]}}
+  for(const [kind,onTrail] of [['quad',false],['quad',true],['six',false],['sled',false],['sled',true]] as const) {
+    const body=miniDocument(t), play={kind,phase:'intro',time:0,target:0,touched:false,stopped:false,run:{speed:0},route:{stops:[0,1,2,3]}}
     const panel=trailPanel({...context(body),onTrail} as FieldContext,play as never)
-    goes(body,'host-'+kind+(end?'-outro':'')+(onTrail&&(kind==='quad')===end?'-2':'-1'),dt=>{panel.update(dt);if(!end&&dt)play.phase='drive'})
+    goes(body,'host-'+kind+(onTrail&&kind==='sled'?'-2':'-1'),dt=>{panel.update(dt);if(dt)play.phase='drive'})
     panel.dispose()
   }
 })
-test('at the kubb: before each match, also when they begin at once, and after it',async t=>{
+test('at the kubb: before each match, also when they begin at once, and between two',async t=>{
   const {Scoreboard}=await import('../src/kubb')
-  for(const round of [0,1,2])for(const end of [false,true]) {
-    const body=miniDocument(t),hud=new Scoreboard(context(body)),match={phase:end?'outro':'intro',round,team:{captain:'gauja'},complete:end&&round===2,ready:true,home:true}
+  for(const round of [0,1,2])for(const end of round<2?[false,true]:[false]) {
+    const body=miniDocument(t),hud=new Scoreboard(context(body)),match={phase:end?'outro':'intro',round,team:{captain:'gauja'},complete:false,ready:true,home:true}
     goes(body,'host-kubb-'+(end?'outro-':'')+(round+1),dt=>{hud.update(match as never,dt);if(!end&&dt)match.phase='drive'})
     hud.dispose()
   }
 })
-test('at Christmas: each of the calls and both ends',async t=>{
+test('at Christmas: each of the calls',async t=>{
   const {ChristmasHud}=await import('../src/christmas-hud'), {ChristmasDrive}=await import('../src/christmas-drive')
   const saved={getItem:()=>null,setItem(){}}
-  for(const [phase,leg,index,clip] of [['intro',0,0,'1'],['intro',0,1,'3'],['drive',1,0,'drive-2'],['drive',2,0,'drive-3'],['drive',3,0,'drive-4'],['finale',4,0,'finale-1'],['finale',4,1,'finale-3']] as const) {
+  for(const [phase,leg,index,clip] of [['intro',0,0,'1'],['intro',0,1,'3'],['drive',1,0,'drive-2'],['drive',2,0,'drive-3'],['drive',3,0,'drive-4']] as const) {
     const body=miniDocument(t),hud=new ChristmasHud(context(body)),play=new ChristmasDrive(false,undefined,saved)
     Object.assign(play,{phase,leg:Math.min(3,leg),lineIndex:index,talk:5})
     goes(body,'host-christmas-'+clip,dt=>hud.update(play,0,0,dt))
@@ -70,15 +70,12 @@ test('in the plough every line that has a recording',async t=>{
   }
   assert.ok(heard>4)
 })
-test('at the birds: the errand and the thanks',async t=>{
+test('at the birds: the errand',async t=>{
   const {WildlifeHud}=await import('../src/wildlife-hud')
-  for(const end of [false,true]) {
-    const body=miniDocument(t),hud=new WildlifeHud(context(body),{print(){},phase:'intro',index:0,count:0} as never)
-    const play=(hud as unknown as {play:{phase:string}}).play
-    play.phase=end?'outro':'intro'
-    goes(body,end?'host-birds-outro-1':'host-birds-1',dt=>{hud.update(dt);if(!end&&dt)play.phase='drive'})
-    hud.dispose()
-  }
+  const body=miniDocument(t),hud=new WildlifeHud(context(body),{print(){},phase:'intro',index:0,count:0} as never)
+  const {play}=hud as unknown as {play:{phase:string}}
+  goes(body,'host-birds-1',dt=>{hud.update(dt);if(dt)play.phase='drive'})
+  hud.dispose()
 })
 test('in the story and in the missions, and a line without a recording has its reading time',async t=>{
   const {StoryHud}=await import('../src/story-hud'), {StoryPlay}=await import('../src/story-play'), {MissionHost}=await import('../src/mission-host')

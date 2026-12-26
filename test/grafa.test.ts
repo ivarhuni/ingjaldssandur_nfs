@@ -40,11 +40,12 @@ test('W alone fills three lorries, the heap grows, and the mission ends', { time
   const { play, ends } = start(), step = 1 / 30, lines: string[] = [], log = (...a: unknown[]) => { lines.push(a.join(' ')) }
   let t = 0, third = 0, state = '', deep = [0]
   const load = scoop(), brown: string[] = []
+  const scoops: number[] = []
   let rested = 0
   while (play.phase !== 'done' && t < 330) {
     play.update(step, drive(1)); t += step
     const now = play.haul.state + ' ' + play.haul.heaped + ' ' + play.haul.buckets
-    if (now !== state && play.haul.state === 'goes') { play.haul.lorry.box.taste(load); brown.push([...load.mix].map(v => v.toFixed(2)).join(' ')); assert.ok(load.mix[1] + load.mix[2] > .5 && load.mix[3] < .4, 'the lorry carries gravel, soil, clay, stone ' + brown.at(-1)) }
+    if (now !== state && play.haul.state === 'goes') { scoops.push(play.haul.buckets); play.haul.lorry.box.taste(load); brown.push([...load.mix].map(v => v.toFixed(2)).join(' ')); assert.ok(load.mix[1] + load.mix[2] > .5 && load.mix[3] < .4, 'the lorry carries gravel, soil, clay, stone ' + brown.at(-1)) }
     if (play.haul.state === 'tips' && !play.haul.stay) rested = Math.max(rested, Math.abs(play.dig.digger.look - play.shift.plan.rest))
     if (now !== state) { state = now; log(t.toFixed(1), now, play.shift.state, 'bucket', play.dig.full.toFixed(2), 'lorry', play.haul.lorry.load.toFixed(2), 'hole', hole(play).toFixed(1)); if (play.haul.waits) deep.push(hole(play)) }
     if (process.env.GRAFA_LOG && Math.round(t * 30) % 15 === 0) log(' ', t.toFixed(1), play.shift.state, play.dig.mode, play.dig.digger.tool, 'look', (play.dig.digger.look - play.dig.digger.heading).toFixed(2), 'r', play.dig.digger.r.toFixed(2), 'y', play.dig.digger.y.toFixed(2), 'full', play.dig.full.toFixed(2), 'pieces', play.rocks.pieces.map(p => p.state[0] + p.volume.toFixed(1) + '@' + p.at.distanceTo(play.dig.digger.root.position).toFixed(0)).join(' '))
@@ -56,6 +57,9 @@ test('W alone fills three lorries, the heap grows, and the mission ends', { time
   assert.equal(ends.length, 1)
   assert.deepEqual(readKept(), { loads: 0, done: true })
   assert.ok(third > 90 && third < 240, 'the third lorry was full after ' + third.toFixed(0) + ' s')
+  // The later loads go quicker than the first: no load of a minute and more, and never more scoops than it takes.
+  assert.ok(t > 150 && t < 200, 'the whole of it took ' + t.toFixed(0) + ' s')
+  assert.equal(scoops[1], 3, 'the second lorry goes after three good buckets: ' + scoops)
   // Three lorries of earth and stones, and each time the hole is deeper.
   assert.ok(deep.at(-1)! > 6.5, 'the hole ' + deep.at(-1)!.toFixed(1))
   assert.ok(deep.every((d, i) => !i || d > deep[i - 1] - .05), 'the hole grew ' + deep.map(d => d.toFixed(1)).join(' '))

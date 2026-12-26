@@ -200,6 +200,7 @@ export class Shepherd implements FieldMode {
   }
   /** A line is said once in a round-up, and only one that can be heard is shown. The recording that opens the visit speaks the first, and the story needs its question about Kolla. */
   private say(id: ShepherdLine, now = false) { if (this.said.has(id) || id !== 'gongur-1' && id !== 'gongur-kolla' && !storyVoiceClips[id]) return; this.said.add(id); this.kit.say(id, now) }
+  private bye() { this.say(this.ctx.onTrail ? 'gongur-kolla' : 'gongur-18') }
   private film?: string
   private answer(cue: Cue) {
     const { ctx, play, world } = this, { bus, dog, tup, target, drone } = play
@@ -226,8 +227,9 @@ export class Shepherd implements FieldMode {
       }
       case 'pants': this.hear('rope', tup.x, tup.z, .9); this.after(1.25, () => this.hear('bleat', tup.x, tup.z, 1)); this.after(1.8, () => this.say('gongur-19', true)); break
       case 'open': this.say('gongur-13'); break
-      case 'home': this.after(3.4, () => { world.pen.cheer(); this.hear('cheer', fold.x, fold.z, .8) }); break
-      case 'done': this.after(.8, () => this.say(ctx.onTrail ? 'gongur-kolla' : 'gongur-18')); this.after(1.2, () => ctx.sceneCue?.('strum', { gain: .6, seconds: 6.6 })); break // once: three at a time were a din
+      // The gate falls to behind the last of them, and what is said goes on over the leap.
+      case 'home': this.after(.1, () => { world.pen.cheer(); this.hear('cheer', fold.x, fold.z, .8); this.bye() }); break
+      case 'done': this.bye(); ctx.sceneCue?.('strum', { gain: .6, seconds: 6.6 }); break // once: three at a time were a din
     }
   }
   /** The first words of each film. */

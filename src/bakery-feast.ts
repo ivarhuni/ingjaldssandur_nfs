@@ -14,6 +14,7 @@ import { cake } from './bakery-cake'
 import { Make } from './bakery-make'
 import { plate, plates, rest, type Top } from './bakery-top'
 import type { Fry } from './bakery-fry'
+import { closing } from './closing'
 
 // The long table in the grass below the hatch, in the low sun, and seven
 // people at it. Nine seconds and no key: the lens comes round the table's end to
@@ -28,8 +29,8 @@ const middle:{readonly x:number,readonly z:number}={x:-1.4,z:-9.4}
 const long=5.6,deep=.86
 /** Where the three plates stand along it, from the middle: hers first. */
 const along=[0,.88,-.88] as const
-/** Seconds: the lens is there, the bite, the lumma is laid down, the lens leaves, all of it is over. */
-const there=3.0,bite=3.7,down=4.35,leave=5.0,end=9.0
+/** Seconds: the lens is there, the bite, the lumma is laid down, all of it is over: they look at her chewing, and dance. */
+const there=3.0,bite=3.7,down=4.35,end=bite+closing
 interface Guest {id:CastId,x:number,acts:Act[],path:ReturnType<Company['path']>,open:number,lean:number,chew:number}
 type Spot3=[number,number,number]
 
@@ -42,6 +43,8 @@ export class Feast implements Station {
   readonly herd?:Herd
   /** Bites that have been taken. */
   bites=0
+  /** She has bitten into it: that is what all the baking was for. */
+  eaten?:()=>void
   /** The celebration has the valley: they get up and dance. */
   over=false
   private readonly guests:Guest[]=[]
@@ -142,11 +145,11 @@ export class Feast implements Station {
   }
   private chomp(k:Kitchen) {
     const p=this.mouth
-    this.hers.bite();this.lady.chew=2.2;this.bites++
+    this.hers.bite();this.lady.chew=2.2;this.bites++;this.eaten?.()
     k.sound()?.chomp?.(.35);k.crumbs.throw('crumb',14,p.x,p.y-.03,p.z-.06,.6,{up:.2,vz:-.5,spread:.03})
     this.lady.acts.push({do:'clap',t:this.clock+.75,dur:1.6})
   }
-  // The way of the lens: round the end of the table, to her, a little nearer for the bite, and back to all of them.
+  // The way of the lens: round the end of the table, to her, and a little nearer for the bite. From there it is the celebration's.
   private round(dt:number) {
     const {t,top}=this,path=[[middle.x+3.3,top+1.45,middle.z-3.0],[middle.x+1.9,top+1.05,middle.z-2.9],[middle.x+.34,top+.70,middle.z-2.15]] as const,look=[[middle.x+.4,top+.20,middle.z+.2],[middle.x-.1,top+.36,middle.z+.4],[middle.x+.05,top+.40,middle.z+.55]] as const
     if(t<there) {
@@ -158,11 +161,10 @@ export class Feast implements Station {
       this.view.fov=mix(52,44,ease(u))
       return
     }
-    const back=ease((t-leave)/2.5),near_=ease((t-there)/.6)*(1-back)
-    const to:(a:number,b:number,c:number,out:Spot3,j:number)=>void=(a,b,c,out,j)=>{out[j]=mix(a+(b-a)*near_,c,back)}
-    to(middle.x+.34,middle.x+.30,middle.x-.75,this.eye,0);to(top+.70,top+.66,top+1.18,this.eye,1);to(middle.z-2.15,middle.z-1.72,middle.z-5.0,this.eye,2)
-    to(middle.x+.05,middle.x+.08,middle.x-.75,this.aim,0);to(top+.40,top+.44,top+.50,this.aim,1);to(middle.z+.55,middle.z+.55,middle.z+.5,this.aim,2)
-    this.view.fov=near(this.view.fov,back>0?mix(42,54,back):42,6,dt)
+    const near_=ease((t-there)/.6)
+    this.eye[0]=middle.x+mix(.34,.30,near_);this.eye[1]=top+mix(.70,.66,near_);this.eye[2]=middle.z-mix(2.15,1.72,near_)
+    this.aim[0]=middle.x+mix(.05,.08,near_);this.aim[1]=top+mix(.40,.44,near_);this.aim[2]=middle.z+.55
+    this.view.fov=near(this.view.fov,42,6,dt)
   }
   update(dt:number,k:Kitchen) {
     this.t+=dt;this.clock+=dt
@@ -171,7 +173,7 @@ export class Feast implements Station {
     // All of them steam in the low sun.
     if(every(clock,dt,2.6)){const l=this.plates_.pair(Math.floor(clock*2.6)%plates)[1].root.position;k.air.puff('steam',l.x+((clock*7.7)%1-.5)*.12,l.y+.05,l.z-.02,.026,.11,{vy:.20,vx:.10,rise:.09,grow:.10,life:1.5})}
     if(at(1.0))for(const g of this.guests)g.acts.push({do:'wave',t:clock+.06*Math.abs(g.x-middle.x),dur:1.7})
-    if(at(5.6))for(const g of this.guests)g.acts.push({do:'clap',t:clock+.05*Math.abs(g.x-middle.x),dur:3})
+    if(at(bite+.7))for(const g of this.guests)g.acts.push({do:'clap',t:clock+.05*Math.abs(g.x-middle.x),dur:3})
     this.round(dt)
     // From the plate to her mouth, its upper side towards the lens; one bite; and down on her own plate.
     const up=ease((t-2.45)/.50),to=ease((t-there+.05)/.55),lay=ease((t-down)/.65),lean=1.02*to*(1-lay)+.30*up*(1-to)

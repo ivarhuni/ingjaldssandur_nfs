@@ -7,7 +7,7 @@ export class Hose {
   readonly mesh: T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>
   private readonly p = new Float32Array(3 * knots)
   private readonly was = new Float32Array(3 * knots)
-  private readonly gap: number
+  private gap: number
   private readonly n = new T.Vector3()
   private readonly b = new T.Vector3()
   private readonly t = new T.Vector3()
@@ -30,6 +30,8 @@ export class Hose {
     this.mesh.frustumCulled = false
     this.mesh.castShadow = true
   }
+  /** So many metres of it are off the reel. */
+  reel(metres: number) { this.gap = metres / (knots - 1) }
   /** from: the tap. to: where its other end is held or lies. */
   step(dt: number, from: T.Vector3, to: T.Vector3) {
     const { p, was, gap, t } = this, last = 3 * (knots - 1)

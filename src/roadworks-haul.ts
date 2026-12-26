@@ -25,6 +25,10 @@ export interface HaulWay {
   beside: number, lane: number, turn: number
   /** Every load stops so much earlier: the heap grows. */
   shorter?: number
+  /** Metres a second on the way, when it is not the usual walk. */
+  fast?: number
+  /** After the first load so many good buckets are enough. */
+  few?: number
   /** It drives there nose first, over on to the verge, and tips behind it. */
   ahead?: boolean
 }
@@ -120,7 +124,7 @@ export class Haul {
         if (now > was + .02) { lorry.thump((now - was) * 2.6, 0, (Math.random() - .5)); this.filled?.(now - was, 3) }
       }
     } else if (this.state === 'goes' || this.state === 'comes') {
-      const out = this.state === 'goes', left = out ? far - this.s : this.s, want = Math.min(out || lorry.tilt < .5 ? fast : .8, Math.sqrt(2 * .9 * Math.max(0, left - .02))) * pace, v = Math.abs(this.speed), now = v + T.MathUtils.clamp(want - v, -3 * dt, 1.3 * dt)
+      const out = this.state === 'goes', left = out ? far - this.s : this.s, want = Math.min(out || lorry.tilt < .5 ? this.way.fast ?? fast : .8, Math.sqrt(2 * .9 * Math.max(0, left - .02))) * pace, v = Math.abs(this.speed), now = v + T.MathUtils.clamp(want - v, -3 * dt, 1.3 * dt)
       this.speed = out ? now : -now
       lorry.brake(want < v - .05)
       if (left < .06) {
@@ -161,7 +165,7 @@ export class Haul {
     if (roll > .6 && Math.random() < dt * roll * 3) for (const s of [-1, 1]) { const { x, z } = this.mid.set(s, .1, 2).applyMatrix4(lorry.root.matrixWorld); this.site.dust(x, z, .6, .025 + .005 * roll, .8) }
   }
   /** So full that it goes. */
-  get full() { return this.lorry.load > bedRoom * .95 || this.buckets >= 4 && this.lorry.load > bedRoom * .6 || this.buckets >= 6 }
+  get full() { return this.lorry.load > bedRoom * .95 || this.buckets >= 4 && this.lorry.load > bedRoom * .6 || !!this.heaped && this.buckets >= (this.way.few ?? 9) && this.lorry.load > bedRoom * .45 || this.buckets >= 6 }
   /** Off it goes. */
   send() {
     if (this.state !== 'waits') return

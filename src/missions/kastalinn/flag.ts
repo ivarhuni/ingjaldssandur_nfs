@@ -1,14 +1,14 @@
 import * as T from 'three'
-import { Company, type Act, type Blocking } from '../../cutscene-cast'
+import { closing } from '../../closing'
 import { icelandicFlag } from '../../farm-flag'
 import { Cord } from '../../joiner-rope'
 import { empty } from '../kassabill/kit'
-import { door, poleFoot, poleOut, poleTop } from './hut'
-import { clamp, ease, mix, site, smooth, type Step, type Yard } from './yard'
+import { poleFoot, poleOut, poleTop } from './hut'
+import { mix, smooth, type Step, type Yard } from './yard'
 
 // Fáninn: Aron Máni pulls the flag up the pole on the gable, 0.6 m of cloth on
-// 2.2 m of pole. And then the two of them sit down in the door, a lantern burns
-// in the window, the lens goes once round the tower and down to Adda Langamma.
+// 2.2 m of pole. While it runs out in the wind the light goes low, a lantern is lit
+// in the window, and the lens draws back until the whole tower is in the picture.
 
 const hoist=5, size=.264, low=2.62, high=poleTop-.03
 const v=new T.Vector3()
@@ -53,7 +53,7 @@ export class FlagStep implements Step {
     if(this.end)this.end+=dt
     this.rig(near&&!this.end)
     y.orbit(200,9.6,3.6,0,2.35,.5,42,dt,1.6)
-    return this.end>.5
+    return this.end>0
   }
   private readonly look=new T.Vector3()
   private get height() {return mix(low,high,smooth(this.up,0,1)*.4+this.up*.6)}
@@ -71,20 +71,12 @@ export class FlagStep implements Step {
   dispose() {this.line.dispose();this.flag.traverse(o=>{if(o instanceof T.Mesh){o.geometry.dispose();const m=o.material as T.MeshLambertMaterial;m.map?.dispose();m.dispose()}})}
 }
 
-/** Seconds of the end: once round the tower, down into the yard, and the sticker. */
-const round=6.2, down=8, tells=7.2, over=11.7
-/** Where the lens comes to rest before it goes down: the door and the sunny side towards it. */
-const last={bearing:205,far:13.6,up:5,look:1.5,fov:42} as const
-/** Adda Langamma stands in the mown yard, the sun on her face when she looks up at the hut. */
-const adda={x:76.5,z:-19.2} as const
-const heading=Math.atan2(site.x-adda.x,site.z-adda.z)
-/** From rest to rest: a quarter to gather speed, a quarter to lose it. */
-export const sweep=(u:number,a=.26)=>{const x=clamp(u,0,1), top=1/(1-a);return x<a?top*x*x/(2*a):x>1-a?1-top*(1-x)**2/(2*a):top*(x-a/2)}
+/** Where the lens draws back to while the flag flies: the whole hut on its tower, the pole and the sunny side towards it. */
+const last={bearing:205,far:14.2,up:4.6,look:1.6,fov:42} as const
 
-/** The end: they sit down in the door, the light goes low, and somebody in the yard has seen it. */
+/** The end: the flag is up, the light goes low and the lantern in the window is lit. It is all in one picture, and Langamma says her word over the leap. */
 export class Evening {
   t=0
-  private readonly sat=[0,0]
   private readonly lantern:T.Group
   private readonly flame:T.MeshStandardMaterial
   private readonly warmth:T.MeshBasicMaterial
@@ -92,15 +84,7 @@ export class Evening {
   private lamps?:{lamp:T.Light,colour:T.Color,strength:number,to:T.Color,much:number}[]
   private scene?:T.Scene
   private plain=1
-  private readonly yard:Company
-  private readonly stands:Blocking
-  private readonly acts:readonly Act[]
-  private readonly from={bearing:0,far:0,up:0,fov:0,gaze:new T.Vector3()}
   constructor(private readonly y:Yard) {
-    this.yard=new Company(['arelia'],(x,z)=>y.ground(x,z));this.yard.only([]);y.ctx.root.add(this.yard.root)
-    this.stands=this.yard.path('arelia',{x:adda.x,z:adda.z,yaw:heading+.12})
-    const up=y.hut.at(0,1.2,1.5)
-    this.acts=[{do:'look',t:-9,toward:[up.x,up.y-y.ground(adda.x,adda.z),up.z]},{do:'smile',t:down-1.4},{do:'raise',t:down-1,dur:2.9,arm:'R',amount:.92},{do:'talk',t:tells,dur:3}]
     // On the sill, from the beginning: a lantern of tin with a glass.
     const {hut}=y
     this.lantern=empty('Lantern in the window',hut.top,.62,.965,1.22)
@@ -130,42 +114,18 @@ export class Evening {
     for(const {lamp,colour,strength,to,much} of this.lamps){lamp.color.lerpColors(colour,to,k);lamp.intensity=mix(strength,much,k)}
     if(this.scene)this.scene.environmentIntensity=this.plain*mix(1,.88,k)
   }
-  update(dt:number) {
-    const {y}=this, {hut}=y, before=this.t
-    if(!before) {
-      const x=y.eye.x-site.x, z=y.eye.z-site.z
-      Object.assign(this.from,{bearing:Math.atan2(x,-z),far:Math.hypot(x,z),up:y.eye.y-hut.floor,fov:y.fov});this.from.gaze.copy(y.gaze);y.cut()
-    }
-    this.t+=dt
-    this.lit(smooth(this.t,.3,4.2))
-    for(const i of [0,1] as const) {
-      const m=i?y.joi:y.aron, x=(door[0]+door[1])/2+(i?-.24:.25), z=1.60, front=hut.at(x,0,z+.42,v)
-      if(!this.sat[i]&&y.walk(m,front.x,front.z,0,dt)||this.sat[i]>0||this.t>5) {
-        // He sits down on the two boards before the door.
-        this.sat[i]=Math.min(1,this.sat[i]+dt/1.1)
-        const k=smooth(this.sat[i],0,1);m.root.position.set(front.x,hut.floor,hut.top.position.z+z+.42*(1-k));m.root.rotation.y*=1-ease(9,dt)
-        m.step(dt,{hands:[undefined,undefined],seat:22,sat:k,look:hut.at(i?3.5:4.5,1.2,14,this.far)})
-      } else m.step(dt,{hands:[undefined,undefined]})
-    }
-    this.yard.play('arelia',this.t,this.acts,{blocking:this.stands})
-    this.lens()
-    if(before<tells&&this.t>=tells)y.kit.say('kofi-3')
-    return this.t>over
-  }
-  /** Once round the tower with the hut in the middle of the picture, then down along the way she looks. */
-  private lens() {
-    const {y,from,t}=this, {hut}=y, u=sweep(t/round), out=smooth(t,0,round*.55), full=Math.PI*2, to=last.bearing*Math.PI/180
-    const b=from.bearing+u*(full+((to-from.bearing)%full+full*1.5)%full-Math.PI), far=mix(from.far,last.far,out), up=mix(from.up,last.up,out)+1.1*Math.sin(Math.PI*u)
-    hut.at(Math.sin(b)*far,up,-Math.cos(b)*far,y.eye)
-    y.gaze.lerpVectors(from.gaze,hut.at(0,last.look,0,v),out);y.fov=mix(from.fov,last.fov,out)
-    if(t<round+.1)return
-    const k=smooth(t,round+.1,down), g=y.ground(adda.x,adda.z), s=Math.sin(heading+.34), c=Math.cos(heading+.34)
-    // The gaze is there a little before the lens.
-    y.eye.lerp(v.set(adda.x+s*2.75,g+1.42,adda.z+c*2.75),k*k*(3-2*k)*.35+k*.65);y.gaze.lerp(v.set(adda.x,g+1.36,adda.z),smooth(t,round+.1,down-.45));y.fov=mix(y.fov,36,k)
+  /** dt: what the hut moves by. real: what has gone by; the words and the music go by that. */
+  update(dt:number,real=dt) {
+    const {y}=this, top=y.hut.at(0,poleTop-.2,poleOut,v)
+    this.t+=real
+    this.lit(smooth(this.t,.2,1.7))
+    // They stand where they are, their heads back, and look at what they did.
+    for(const m of [y.aron,y.joi])m.step(dt,{hands:[undefined,undefined],look:top})
+    y.orbit(last.bearing,last.far,last.up,0,last.look,.3,last.fov,dt,1.5)
+    return this.t>=closing
   }
   /** The next picture has its own people. */
-  leave() {this.yard.only([]);this.y.aron.root.visible=this.y.joi.root.visible=false}
-  private readonly far=new T.Vector3()
+  leave() {this.y.aron.root.visible=this.y.joi.root.visible=false}
   dispose() {
     for(const {lamp,colour,strength} of this.lamps??[]){lamp.color.copy(colour);lamp.intensity=strength}
     if(this.scene)this.scene.environmentIntensity=this.plain

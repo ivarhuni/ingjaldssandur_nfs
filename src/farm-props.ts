@@ -95,6 +95,29 @@ export function flagpole(p: Frame) {
   p.box(pale, .099, 3.92, 0, .022, 7.41, .022)
 }
 
+/** The milk platform by the road: concrete with three cans on it. The same measures as the model (art/blender/farms/yard.py). */
+export function milkTable(p: Frame) {
+  const concrete = 0x9c9b93, can = 0x8d979b, snow = 0xe2ebf2
+  p.shade(2.8, 2, .5)
+  p.box(concrete, 0, .3, 0, 1.9, 1.4, 1.05)
+  p.box(0xa9a89f, 0, 1.03, 0, 2.02, .1, 1.16)
+  p.box(concrete, 1.12, .02, .2, .34, .3, .7)
+  if (p.kit.winter) p.box(snow, 0, 1.1, 0, 1.94, .06, 1.08)
+  for (const [x, z] of [[-.55, .05], [-.12, -.1], [.36, .12]]) {
+    p.shape('drum', can, x, 1.33, z, .36, .5, .36)
+    p.shape('drum', can, x, 1.64, z, .23, .14, .23)
+    p.shape('drum', p.kit.winter ? snow : 0x747d81, x, 1.73, z, .28, .06, .28)
+  }
+}
+/** A red box on a post, its door towards +z. */
+export function postBox(p: Frame) {
+  p.shade(.7, .8, .4)
+  p.box(timber, 0, .5, 0, .1, 1.24, .1)
+  p.box(0xb5332b, 0, 1.24, 0, .32, .34, .46)
+  p.box(0x8d251f, 0, 1.24, .235, .26, .27, .02)
+  if (p.kit.winter) p.box(0xe2ebf2, 0, 1.43, 0, .34, .06, .48)
+}
+
 const eaves = 0x313e49, stone = 0x818990
 export function chimney(p: Frame, h: number, wall: number) {
   p.box(wall, 0, h - .4, 0, .48, 2.8, .51)

@@ -7,8 +7,8 @@ import type { HeliCue } from './flight-heli-cues'
 // leaves a clip whose id is already current alone, so a line is said once per
 // index change.
 //
-// Rules: every step is told once; one voice at a time (a line never cuts one
-// with more than 0.4 s left, except the counts that answer a pull). Nobody
+// Rules: every step is told once; one voice at a time (a line waits until the
+// one before it is over, except the counts that answer a pull). Nobody
 // cheers and nobody nags: whoever has touched nothing for 12 s hears the
 // step's own line once more, and no line is heard a third time.
 
@@ -21,7 +21,8 @@ export type VoiceView={
 type Pending={row:number,at:number,target:number}
 export type SpokenLine={row:number,cue:HeliCue,age:number,length:number}
 
-const cutGrace=.4,staleAfter=8,remindAfter=12,most=2
+/** Seconds of silence between one line and the next: nobody talks into anybody's last word. */
+const breath=.15,staleAfter=8,remindAfter=12,most=2
 
 export class FlightVoice {
   index=-1
@@ -49,7 +50,7 @@ export class FlightVoice {
     const age=this.time-this.started
     return age<this.length?{row:this.index,cue:this.cues[this.index],age,length:this.length}:undefined
   }
-  private remaining() {return this.index<0?0:this.started+this.length-this.time}
+  private remaining() {return this.index<0?-breath:this.started+this.length-this.time}
 
   // Retry, a resume or a long pause: say the current step again.
   repeat() {this.replay=true}
@@ -173,7 +174,7 @@ export class FlightVoice {
       if(p.row!==this.index || this.remaining()<=0)this.start(p.row)
       return
     }
-    if(this.remaining()>cutGrace)return
+    if(this.remaining()>-breath)return
     for(const p of this.queue) {
       const pause=cues[p.row].pause??0
       if(pause && this.time-(this.started+this.length)<pause)continue

@@ -289,8 +289,8 @@ const idle:StoryInput={steer:0,throttle:0,brake:0,clutch:0,boost:false,handbrake
 function outing<F extends GhostChase|FunnelField|OrchardField|FollowField>(t:TestContext,drive:SagaDrive,hands:(field:F,time:number)=>Partial<StoryInput>,{limit=300,each}:{limit?:number,each?:(field:F,eye:Vector3)=>void}={}) {
   page(t)
   const said:string[]=[], eye=new Vector3()
-  let ended='', time=0, down=false
-  const ctx={root:new Group(),car:cars.find(c=>c.id===drive.car)!,track:road624,winter:false,light:'aurora',motion:true,tune:makeTune,ground,hud:{},prepareVehicle(){},trick(){},
+  let ended='', time=0, down=false, won=-1
+  const ctx={kit:{won(){if(won<0)won=time}},root:new Group(),car:cars.find(c=>c.id===drive.car)!,track:road624,winter:false,light:'aurora',motion:true,tune:makeTune,ground,hud:{},prepareVehicle(){},trick(){},
     draw(at:Vector3) {eye.copy(at)},end(text:string) {assert.equal(ended,'','it ends once');ended=text}} as unknown as FieldContext
   const field=drive.build(ctx) as unknown as F, {card}=field as unknown as {card:{call(line:{cue:string}):void}}, call=card.call.bind(card)
   card.call=line=>{if(!said.includes(line.cue))said.push(line.cue);call(line)}
@@ -302,7 +302,7 @@ function outing<F extends GhostChase|FunnelField|OrchardField|FollowField>(t:Tes
     each?.(field,eye)
   }
   field.dispose()
-  return {field,said,time,ended}
+  return {field,said,time,ended,won}
 }
 const {chase,'trap-a':trapA,'trap-b':trapB}=beatsA5.events as Record<string,SagaDrive>, follow=beatsA5.follow!
 const sideOfBell=({play,car}:any)=>{
@@ -328,12 +328,13 @@ test('every step and every line of the play in chapter 7 is there',()=>{
 
 test('one pedal gets a family to Álfadalur, and the ghost is never near',t=>{
   let near=Infinity, far=0
-  const {field:{play},said,time,ended}=outing<GhostChase>(t,chase,()=>({throttle:1}),{each:({play,...field})=>{
+  const {field:{play},said,time,ended,won}=outing<GhostChase>(t,chase,()=>({throttle:1}),{each:({play,...field})=>{
     if(play.lights<.1)return
     const {bell}=play, {run}=(field as any).car, d=Math.hypot(bell.x-run.x,bell.z-run.z)
     near=Math.min(near,d);far=Math.max(far,d)
   }})
   assert.ok(ended)
+  assert.ok(won>0&&time-won>1.3,'the mark on the trail is made when it slips away, '+(time-won).toFixed(1)+' s before the end')
   assert.ok(time>90&&time<180,`about two and a half minutes, was ${time.toFixed(0)} s`)
   assert.ok(near>=25&&far<=40,`25 to 40 m ahead, was ${near.toFixed(1)} to ${far.toFixed(1)}`)
   assert.deepEqual(said,['s07-play-1','s07-play-2','s07-play-4'])

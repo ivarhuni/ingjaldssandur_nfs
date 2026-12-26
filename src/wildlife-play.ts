@@ -1,4 +1,5 @@
 import { write } from './party/album'
+import type { ValleyJournal } from './story-journal'
 import type { Drive } from './types'
 
 type Phase = 'intro'|'drive'|'outro'|'done'
@@ -18,9 +19,14 @@ function storage() {
   try {return window.localStorage} catch {return undefined}
 }
 
-/** How many birds they have a picture of. */
-export function birdsAt(store:Pick<Storage,'getItem'>|undefined=storage()) {
+function pictures(store:Pick<Storage,'getItem'>|undefined) {
   try {const n=Number(store?.getItem(birdsKey));return Number.isInteger(n)&&n>0&&n<=wildlifeCount?n:0} catch {return 0}
+}
+/** How many birds they have a picture of, while there is one left to take. */
+export const birdsAt=(store:Pick<Storage,'getItem'>|undefined=storage())=>pictures(store)%wildlifeCount
+/** Three pictures are the whole album, also where nobody stayed for the last word. */
+export function tellAlbum(valley:Pick<ValleyJournal,'finish'>,store:Pick<Storage,'getItem'>|undefined=storage()) {
+  if(pictures(store)===wildlifeCount)valley.finish('birds',wildlifeCount)
 }
 
 // Pan the camera. Holding the accelerator follows the bird for a younger
@@ -49,10 +55,10 @@ export class WildlifePlay {
     try {
       const saved=resume?birdsAt(store):0
       if(saved) {
-        this.phase=saved===wildlifeCount?'outro':'drive'
-        this.index=Math.min(wildlifeCount-1,saved)
+        this.phase='drive'
+        this.index=saved
         this.target=positions[this.index]
-      } else if(!resume)this.save(0)
+      } else if(!resume||pictures(store))this.save(0)
     } catch { /* An unavailable save never prevents play. */ }
   }
   get count() {return this.index+Number(this.reward>0 || this.leaving || this.phase==='outro' || this.phase==='done')}

@@ -17,12 +17,12 @@ import type { Tune, VehicleModel } from './types'
 /** From where the lens looks at a car in the garage, 0 being straight at its nose. */
 export const homeAngle = -.78
 
-export type Change = 'car' | 'kit' | 'paint' | 'accent' | 'wing' | 'wheels' | 'neon' | 'cab' | ''
+export type Change = 'car' | 'kit' | 'paint' | 'accent' | 'bolt' | 'wing' | 'wheels' | 'neon' | 'cab' | ''
 /** What is new about a build, the largest thing first. */
 export function changeOf(before: Tune, after: Tune): Change {
   const differs = (...keys: (keyof Tune)[]) => keys.some(key => before[key] !== after[key])
   return differs('kit') ? 'kit' : differs('wing', 'spoiler') ? 'wing' : differs('rim', 'finish', 'tyres') ? 'wheels' : differs('cab') ? 'cab'
-    : differs('paint') ? 'paint' : differs('neon') ? 'neon' : differs('accent') ? 'accent' : ''
+    : differs('paint') ? 'paint' : differs('neon') ? 'neon' : differs('bolt') ? 'bolt' : differs('accent') ? 'accent' : ''
 }
 
 /** Whether strips burn below its sills. */
@@ -185,7 +185,7 @@ export class GarageShow {
       this.fall = 0
       this.bounced = false
       this.hear('garage-drop')
-    } else if (change === 'paint' || change === 'accent') {
+    } else if (change === 'paint' || change === 'accent' || change === 'bolt') {
       const paint = tint.copy(model.lamps.paint)
       const whole = change === 'paint', steps = whole ? 7 : 3
       this.hear('garage-spray', whole ? 1 : .6)

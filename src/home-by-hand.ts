@@ -1,6 +1,6 @@
 import * as T from 'three'
 import type { Glow } from './lamp-field'
-import { followsHome, homeBeats, homesGLSL, homesLit, inTurn, roomAt, turnAt, yardByHand, type Room } from './lit-homes'
+import { followsHome, homeBeats, homesGLSL, homesLit, inTurn, isByHand, roomAt, turnAt, yardByHand, type Room } from './lit-homes'
 
 // Low has no models of the farms: their houses are built by hand (farm-kit.ts). They
 // follow the sign of their place as the models do: dark with a candle in one window
@@ -71,8 +71,11 @@ const turnOf = (room?: Room) => room ? [room.turn, room.candle, ...room.past] : 
 
 /** The panes and the glow round them of one yard, as they were drawn into it. */
 export function panesFollow(scenery: object, mesh: T.InstancedMesh, poses: readonly Pose[], houses: readonly HandHouse[]) {
-  if (!houses.length) return
+  // A sector may hold sheds and no house (scenery.ts): they follow the house nearest to them all the same.
+  if (!isByHand(scenery)) return
   const turns = new Float32Array(4 * poses.length), halo = mesh.name === 'Farms · halo'
+  // What stands in no house, the lamp of the yard, the string over the barn and the windows of the sheds, burns with the lamp of the yard.
+  poses.forEach((_, i) => turns[4 * i] = turnAt(homeBeats.yard))
   for (const house of houses) {
     const rooms = handRooms(house), own = new Set(halo ? house.halos : house.panes)
     poses.forEach((pose, i) => {

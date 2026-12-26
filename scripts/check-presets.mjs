@@ -13,6 +13,7 @@ import { mkdir } from 'node:fs/promises'
 import { chromium } from 'playwright-core'
 import { preview } from 'vite'
 import { testBrowser } from './test-browser.mjs'
+import { rowOf } from './menu-rows.mjs'
 
 const option=name=>{
   const i=process.argv.indexOf(name)
@@ -64,7 +65,7 @@ async function open({quality,lacks=[]}) {
   await page.waitForSelector('body[data-screen="home"]')
   await page.evaluate(()=>document.fonts.ready)
   // #ui only: the leaving screen's copy fades out beside it for a moment.
-  const act=id=>page.locator('#ui [data-act="'+id+'"]').first().click()
+  const act=id=>page.locator(rowOf(id)).first().click()
   const screen=id=>page.waitForSelector('body[data-screen="'+id+'"]')
   const frames=n=>page.evaluate(async n=>{for(let i=0;i<n;i++) await new Promise(requestAnimationFrame)},n)
   const home=async()=>{

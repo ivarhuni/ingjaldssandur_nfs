@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { activeGraphics } from '../graphics'
-import { fetched } from '../material-library'
+import { fetched, hasMaterial } from '../material-library'
 
 // The mountains cut into stacked lava flows, and what grows where on the valley floor. Both are worked out beforehand
 // (art/ground: mountains.py, valley-plan.py, then pack.py) and lie in public/land as three pictures.
@@ -38,6 +38,9 @@ export async function loadLand(from: string) {
 }
 /** Whether a land built now gets the carved hills. */
 export const carved = () => !!lift && activeGraphics().shader === 'high'
+const materials = ['turf', 'heath', 'stubble', 'moss', 'scree', 'cliff', 'shingle', 'sand', 'snow', 'gravel-loose', 'gravel-hard'] as const
+/** Whether the pictures the new ground needs are here. */
+export const landReady = () => carved() && materials.every(hasMaterial)
 
 /** Metres the carved hill stands above the survey. x and z from the valley's own origin (terrain-material's origin). */
 export function carvedBy(x: number, z: number) {

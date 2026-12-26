@@ -321,7 +321,7 @@ try {
       const speed=document.querySelector('[data-speed]')
       if(document.body.dataset.screen==='race') document.querySelector('[data-act="pause"]').click()
       const start=performance.now()
-      document.querySelector('[data-act="restart"]').click()
+      document.querySelector('[data-act="restart"], #shore [data-row="restart"]').click()
       while (speed.isConnected && performance.now()-start<3000) await new Promise(r=>requestAnimationFrame(r))
       if(speed.isConnected) throw new Error('No restart')
       await new Promise(r=>requestAnimationFrame(r))

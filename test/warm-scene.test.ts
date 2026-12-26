@@ -216,7 +216,7 @@ for (const interrupted of [false, true]) {
     const box = new T.Vector4(3, 4, 20, 45)
     const calls:string[] = [], reveals:boolean[] = []
     const failure = new Error('a revealed node cannot be drawn')
-    const warn = t.mock.method(console, 'warn', () => {})
+    const said = t.mock.method(console, 'error', () => {})
     function checkRestored() {
       assert.equal(clipping, interrupted)
       assert.equal(picture.glance, undefined)
@@ -258,8 +258,8 @@ for (const interrupted of [false, true]) {
       // first race frame follow exactly as without a warm-up.
       assert.deepEqual(calls, ['compile', 'prime', 'prime', 'display'])
       assert.deepEqual(reveals, [true, false])
-      assert.equal(warn.mock.callCount(), 1)
-      assert.ok((warn.mock.calls[0].arguments as unknown[]).includes(failure))
+      assert.equal(said.mock.callCount(), 1)
+      assert.ok((said.mock.calls[0].arguments as unknown[]).includes(failure))
       checkRestored()
       stage.drawRace({racers: []}, 1 / 60)
       assert.deepEqual(calls.at(-1), 'display')
@@ -268,7 +268,7 @@ for (const interrupted of [false, true]) {
       assert.deepEqual(calls, ['compile', 'prime', 'display', 'prime', 'display'])
       // Only the first line-up reveals the course. A retry reuses it.
       assert.deepEqual(reveals, [true, false])
-      assert.equal(warn.mock.callCount(), 0)
+      assert.equal(said.mock.callCount(), 0)
     }
     checkRestored()
   })
@@ -285,7 +285,7 @@ for (const breaks of [false, true]) {
     }
     const owned = {...gl}
     t.mock.method(performance, 'now', () => clock)
-    const warn = t.mock.method(console, 'warn', () => {})
+    const said = t.mock.method(console, 'error', () => {})
     const scene = new T.Scene().add(new T.Mesh()), picture:{glance?:()=>boolean} = {}, box = new T.Vector4(3, 4, 20, 45)
     let clipping = false, worlds = 0
     const stage = Object.assign(Object.create(Stage.prototype), {
@@ -311,7 +311,7 @@ for (const breaks of [false, true]) {
     // Three, three and two programs, and at last the whole of it as it always was.
     assert.deepEqual(calls, breaks ? ['world', 'world', 'world', 'finish', 'display'] : ['world', 'world', 'world', 'finish', 'world', 'finish', 'display'])
     assert.equal(known.size, 8)
-    assert.equal(warn.mock.callCount(), breaks ? 1 : 0)
+    assert.equal(said.mock.callCount(), breaks ? 1 : 0)
     // Nothing of it is left behind: not the hooks, not the corner, not the driver's functions.
     assert.equal(picture.glance, undefined)
     assert.equal(clipping, false)

@@ -99,7 +99,10 @@ export class PartySound {
     this.knock(52,.80*heavy,.40);this.knock(78,.30*heavy,.24)
     this.noise('lowpass',420,.5,.62*heavy,.010,.34)
     const wet=kind==='sea', soft=kind==='foam'||kind==='snow'||kind==='wool'||kind==='windman'
-    if(kind==='mud') {
+    if(kind==='dung') {
+      // Plump: a heavy fall into something deep, a slap on top of it, and a few lumps that come after.
+      this.knock(44,.75*heavy,.30);this.noise('lowpass',520,.6,.85*heavy,.004,.22);this.noise('bandpass',1500,.5,.22*heavy,.003,.10,.03)
+    } else if(kind==='mud') {
       // A flat slap. What it has to say about it comes later (after).
       this.noise('lowpass',950,.6,.80*heavy,.004,.16);this.noise('bandpass',1900,.5,.26*heavy,.003,.20,.02)
     } else if(wet) {
@@ -109,6 +112,8 @@ export class PartySound {
   /** The second of silence is over, and what they lie in goes on: mud says blub, and the sea drips. */
   after(kind:HeapKind) {
     if(kind==='mud')for(let i=0;i<7;i++) {const late=.05+i*.31+.16*this.random();this.knock(118+34*this.random(),.15,.075,late);this.noise('bandpass',640,1.4,.09,.003,.045,late+.03,this.random()-.5)}
+    // A few lumps that come after.
+    else if(kind==='dung')for(let i=0;i<4;i++)this.noise('lowpass',760,.7,.12,.003,.06,.05+i*.17+.08*this.random(),this.random()-.5)
     else if(kind==='sea')for(let i=0;i<9;i++)this.noise('bandpass',1700+380*this.random()*3,2.2,.10,.002,.05,.05+.9*this.random(),this.random()-.5)
   }
   /** Paper that comes down and lies: a flutter, and a tap. */

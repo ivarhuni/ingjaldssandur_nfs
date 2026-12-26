@@ -20,6 +20,7 @@ import { Aim, type Wish } from '../../hands-aim'
 import { Worker, Spring } from '../../hands-worker'
 import { gusts } from '../../meadow-gusts'
 import { words } from './words'
+import { closing } from '../../closing'
 
 // Stóri þvotturinn: Brekka is washed before the family comes. Everything happens in one
 // place that turns from grey to white while one looks at it, and stays so. Five steps,
@@ -238,6 +239,8 @@ class Wash implements MissionField {
   private finished() {
     const stage = this.stages[this.part]
     stage.finish?.()
+    // The barn was the last of it: the picture is clean, though they still look at it.
+    if (this.part === this.stages.length - 2) this.kit.won(Math.round(this.washers[0].washed + this.washers[1].washed))
     this.sound?.hit('ding')
     for (const h of this.hands) h.mood = 'cheer'
     this.t = 0
@@ -386,19 +389,20 @@ class Wash implements MissionField {
         const here = this.aboard(0)
         aloft = clamp(aloft + (here && this.aboard(1) ? dt / 1.4 : 0))
         this.press('wash-2')
-        for (const q of washers) { q.power = 1.7; q.spread = 1.75 }
-        w.aim(dt, here ? wish : this.still, wall, target, 2.2)
+        // They have learnt it on the first wall: from here on they take more at a time.
+        for (const q of washers) { q.power = 2.3; q.spread = 2.3 }
+        w.aim(dt, here ? wish : this.still, wall, target, 2.8)
         slow += (w.u - slow) * (1 - Math.exp(-dt * 1.2))
         // It rolls along by itself, slowly, when the work has gone on ahead of it.
         const ahead = clamp(-w.u * 6.3 + .3, last, first) - z, far = Math.max(0, Math.abs(ahead) - .8)
-        speed += (Math.sign(ahead) * Math.min(1.4, far * 1.6) - speed) * (1 - Math.exp(-dt * 3))
+        speed += (Math.sign(ahead) * Math.min(1.9, far * 1.9) - speed) * (1 - Math.exp(-dt * 3))
         if (here && this.aboard(1)) z += speed * dt
         was.copy(scaffold.root.position)
         this.put(scaffold.root, 5.7, z, 0)
         scaffold.update(dt, Math.sign(speed) * Math.hypot(was.x - scaffold.root.position.x, was.z - scaffold.root.position.z))
         this.work(0, dt, here ? wish.press : 0, wall)
         h.hi = Math.max(-.95, w.u - .06); h.lo = Math.max(-1, w.u - .42)
-        this.assist(h, dt, this.aboard(1) ? help : 0, wall, target, 1.9)
+        this.assist(h, dt, this.aboard(1) ? help : 0, wall, target, 2.5)
         this.work(1, dt, this.aboard(1) ? help : 0, wall)
         return house.coat.share(yard) > .925
       },
@@ -470,7 +474,7 @@ class Wash implements MissionField {
         this.press('wipe')
         // At the last pane he takes the left of it and the other one the right.
         mine.lead!.z = shared ? last.z + last.half * .7 - this.rest(w.spot).z : .6
-        w.spread = h.spread = .55; w.aim(dt, wish, wall, mine, pace(w, .14))
+        w.spread = h.spread = .55; w.aim(dt, wish, wall, mine, pace(w, .18))
         const z = where(w)
         choose(z, wish.own)
         slow += (parlour.panes[at[0]].z - slow) * (1 - Math.exp(-dt * 1.6)); next += (parlour.panes[at[1]].z - next) * (1 - Math.exp(-dt * 1.6))
@@ -483,7 +487,7 @@ class Wash implements MissionField {
         const own = parlour.panes[at[1]]
         h.lo = Math.max(-1, along(own.z + own.half)); h.hi = Math.min(1, along(own.z - own.half))
         his.lead!.z = (shared ? own.z - own.half * .7 : clamp(where(h), own.z - own.half, own.z + own.half)) - this.rest(h.spot).z
-        this.assist(h, dt, help, wall, his, pace(h, .062))
+        this.assist(h, dt, help, wall, his, pace(h, .08))
         if (this.hopped[1] >= 1) { if (!this.walked[1]) { this.walked[1] = true; this.way[1] = [this.g(7.0, .6)] } stand(1) }
         this.work(1, dt, this.near(1, 1.2) && grey(h) ? help : 0, wall)
         parlour.panes.forEach((p, i) => {
@@ -511,7 +515,7 @@ class Wash implements MissionField {
         }
         return house.coat.share(panes) > .95 || seen.every(Boolean)
       },
-      joy: 4.4,
+      joy: 2.6,
       finish: () => { house.coat.finish(panes, this.rest(washers[0].spot), 1.6); if (hello >= 0 || !said) { said = true; hello = -1; this.kit.say('wb-hello'); this.quiet = 0 } },
       after: (_t, dt) => away(dt),
       lens: (eye, aim) => {
@@ -563,21 +567,21 @@ class Wash implements MissionField {
           lift.want.lerpVectors(rested, this.v.copy(lift.want), q).addScaledVector(house.way(0, 0, 1, this.w), 2.4 * over).y += 3.2 * over
         }
         if (this.tractor <= 3.3 && there()) for (const i of both) if (!this.carry[i] && this.near(i, .9)) this.board(i, floors[i])
-        if (this.aboard(0) && this.aboard(1)) high = Math.min(top, high + dt * (1.1 + 1.6 * clamp(high, 0, 1.2)) * (high > 5.4 ? .55 : 1))
+        if (this.aboard(0) && this.aboard(1)) high = Math.min(top, high + dt * (1.3 + 2.1 * clamp(high, 0, 1.2)) * (high > 5.4 ? .55 : 1))
         const here = high > 5.2
-        for (const q of washers) { q.power = 1.42; q.spread = 1.6 }
-        w.aim(dt, here ? wish : this.still, wall, target, 1.8)
+        for (const q of washers) { q.power = 1.95; q.spread = 2.15 }
+        w.aim(dt, here ? wish : this.still, wall, target, 2.4)
         slow += (w.u - slow) * (1 - Math.exp(-dt * 1.1))
         this.press('roof')
         this.work(0, dt, here ? wish.press : 0, wall)
         h.hi = Math.max(-.85, w.u - .10); h.lo = Math.max(-.88, w.u - .42)
-        this.assist(h, dt, here ? help : 0, wall, target, 1.7)
+        this.assist(h, dt, here ? help : 0, wall, target, 2.3)
         this.work(1, dt, here ? help : 0, wall)
         lift.update(dt, was - this.tractor, w.press * (w.burst > 0 ? 1.6 : .35), side.x, side.z)
         if (w.burst > .85) this.soft = Math.min(this.soft, .6)
         return house.coat.share(roof) > .90
       },
-      joy: 6.8,
+      joy: 4.6,
       finish: () => { const at = this.rest(washers[0].spot); house.coat.finish(roof, at, 6); house.coat.finish(rest, at, 9) },
       // What is left goes by itself, the basket sinks to the grass, and they hop out and run to the front.
       after: (t, dt) => {
@@ -630,7 +634,7 @@ class Wash implements MissionField {
         this.carry[0] = this.carry[1] = undefined; this.hopped[0] = this.hopped[1] = 1
         this.there(Math.atan2(-out.x, -out.z))
         const from = (p: T.Vector3) => () => p
-        this.kit.film([{ secs: 3.4, wipe: 'bale', from: { eye: from(this.before(9, 12.5, 3.6)), aim: from(this.on(1, 1.5, 0)), fov: 42 }, to: { eye: from(this.before(4, 11, 2.2)), aim: from(this.on(0, 1.4, 0)), fov: 43 }, ease: 'soft' }])
+        this.kit.film([{ secs: 2.6, wipe: 'bale', from: { eye: from(this.before(9, 12.5, 3.6)), aim: from(this.on(1, 1.5, 0)), fov: 42 }, to: { eye: from(this.before(4, 11, 2.2)), aim: from(this.on(0, 1.4, 0)), fov: 43 }, ease: 'soft' }])
       },
       settle: () => { coat.clean(0); coat.clean(1) },
       update: (dt, wish, help) => {
@@ -639,27 +643,27 @@ class Wash implements MissionField {
         if (!asked && this.quiet >= 8) { asked = true; this.quiet = 0; this.kit.say('wb-barn') }
         if (!what && asked && this.quiet >= 8 && coat.share(0) + coat.share(1) > .9) { what = true; this.quiet = 0; this.kit.say('wb-what') }
         this.press('barn')
-        for (const q of washers) { q.power = lone ? 1.8 : 1.3; q.spread = lone ? 2.2 : 1.7 }
+        for (const q of washers) { q.power = lone ? 1.9 : 1.5; q.spread = lone ? 2.4 : 2 }
         for (const i of both) if (!clean[i] && coat.share(i) > .9) { clean[i] = true; coat.finish(i, this.v.copy(washers[1 - i].spot).applyMatrix4(coat.toRest).clone(), 5) }
         if (clean[1]) mine.part = 0
         if (clean[0]) his.part = 1
-        w.aim(dt, wish, wall, mine, lone ? 1.9 : 1.5)
+        w.aim(dt, wish, wall, mine, lone ? 2.1 : 1.8)
         right += (w.u * half - right) * k
         h.hi = Math.max(-.95, w.u - .15)
-        this.assist(h, dt, help, wall, his, 1.5)
+        this.assist(h, dt, help, wall, his, 1.8)
         left += (h.u * half - left) * k
         stand()
         this.work(0, dt, this.near(0, 1.6) ? wish.press : 0, wall)
         this.work(1, dt, this.near(1, 1.6) ? help : 0, wall)
         return clean[0] && clean[1]
       },
-      joy: 7,
+      joy: closing,
       finish: () => this.sides(),
       // They step aside and look at it.
       after: (t, dt) => {
-        near = Math.min(1, near + dt / 2.5)
+        near = Math.min(1, near + dt / closing)
         for (const i of both) this.on(0, 1.5, 0, this.look[i])
-        if (!boy && t > 1.2 && (this.quiet >= 8 || t > 3)) { boy = true; this.quiet = 0; this.kit.say('wb-boy') }
+        if (!boy && t > .3) { boy = true; this.quiet = 0; this.kit.say('wb-boy') }
       },
       lens: (eye, aim) => this.whole(10 - .4 * soft(near), eye, aim),
     }

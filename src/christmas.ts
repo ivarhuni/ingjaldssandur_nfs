@@ -1,5 +1,6 @@
 import { MathUtils, Vector3, type Object3D } from 'three'
-import { ChristmasDrive, christmasStops } from './christmas-drive'
+import { ChristmasDrive, christmasStops, finale } from './christmas-drive'
+import { farewell } from './closing'
 import { ChristmasHud, christmasTitle } from './christmas-hud'
 import { ChristmasWorld } from './christmas-world'
 import { treeLocation } from './christmas-world-sites'
@@ -159,6 +160,10 @@ export class Christmas implements FieldMode {
     const controls=drive.controls(dt,run,input)
     if(!parked)run.update(dt,controls)
     drive.update(dt,run,input)
+    if(parked && drive.phase==='finale') {
+      const [now,later]=finale.map(line=>({id:'host-christmas-finale-'+(line.clip+1),line}))
+      farewell(this.ctx.kit,now,[later])
+    }
     this.draw(dt,input.throttle)
     // The yellow line goes out at once at a house: a film may begin here.
     if(!parked && drive.phase==='game')this.guide.way?.update(1,run)

@@ -1,3 +1,4 @@
+import { begun } from './ahead'
 import { activeGraphics } from './graphics'
 import type { DriverId } from './driver-roster'
 import { gridPlates, rivalPlate, rivalSteps } from './grid-detail'
@@ -23,13 +24,14 @@ export class RivalDraft {
       if(seat<0) return true
       if(!plateFontReady()) return false
       const plates=gridPlates(cars,mine,second,crew)
-      this.job={preset,steps:rivalSteps(cars[seat],plates[seat],rivalPlate)}
+      this.job={preset,steps:begun('rivals',rivalSteps(cars[seat],plates[seat],rivalPlate))}
     }
-    const step=advance(this.job.steps,budgetMs)
-    if(step.done) {
-      this.job=undefined
-      stockRivals.giveBack(stockRivals.add(step.value))
-    }
+    const {job}=this
+    // One that throws is not there to go on with.
+    this.job=undefined
+    const step=advance(job.steps,budgetMs)
+    if(step.done) stockRivals.giveBack(stockRivals.add(step.value))
+    else this.job=job
     return false
   }
 }

@@ -18,15 +18,21 @@ export interface MissionCard {
   title():string
   /** One short sentence, for whoever reads aloud. */
   line():string
+  /** The same for whoever goes on from `later`, when that is other work. */
+  onward?():string
   /** What is to be done, for the pause page, when the line does not say it. A mission whose parts are different work tells it itself (FieldMode.errand). */
   errand?():string
   /** Where in the valley: the name of the place, in Icelandic. */
   readonly site:string
   /** The vehicle that waits there: its paint, plate, engine and horn. */
   readonly car:string
+  /** How many parts there are to go on from, as the mission itself has them (MissionField.parts). A save that names one beyond them promises nothing on the card, and begins at the beginning. */
+  readonly parts?:number
   /** false: it does not begin on wheels, so no vehicle rolls over the loading picture. */
   readonly rolls?:boolean
   readonly light:SkyLight
+  /** The light below High, for a mission whose sky turns while it is played: only the sky of High can turn. */
+  readonly lightBelow?:SkyLight
   readonly winter:boolean
   /** No song from the press until its page is left, and no celebration: its quiet is its music. */
   readonly quiet?:true
@@ -34,9 +40,12 @@ export interface MissionCard {
   readonly track?:Track
   /** The card's own drawing: what stands inside an SVG of 72 by 72, like the pins of story-atlas.ts. */
   picture?():string
+  /** A later part that is a game of its own: whoever begins the chapter anew from there begins that part. Both stand on one card. */
+  readonly later?:number
   load():Promise<{begin:BeginMission}>
 }
-export type BeginMission=(ctx:FieldContext,resume:boolean,confirm:()=>string)=>MissionField
+/** part: where skipTo will put it at once, for a mission whose first picture must not be that of its beginning. */
+export type BeginMission=(ctx:FieldContext,resume:boolean,confirm:()=>string,part?:number)=>MissionField
 export interface MissionField extends FieldMode {
   /** intro: the host speaks and confirm goes on. drive: the players play.
       outro: the closing line. done: ctx.end was called. */
@@ -56,4 +65,8 @@ export interface MissionField extends FieldMode {
   skipTo?(part:number):void
   /** The part the next visit goes on from, for whoever leaves in the middle. 0 is the beginning. */
   readonly reached?:number
+  /** The part that is on the screen, also once it is won and nothing is kept any more: what begins anew from the pause. Without it, reached. */
+  readonly playing?:number
+  /** Each seat has its own hero and its own work from beginning to end, so the pause does not offer to swap them. */
+  readonly keepsSeats?:boolean
 }

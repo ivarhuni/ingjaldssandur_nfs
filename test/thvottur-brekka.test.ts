@@ -28,7 +28,7 @@ const step = 1 / 30, south = 0
 
 const lines = ['wb-1', 'wb-2', 'wb-barn', 'wb-boy', 'wb-hello', 'wb-pane', 'wb-roof', 'wb-what', 'wb-white']
 
-test('whoever only holds the pedal washes all of Brekka and the barn in under four minutes: the first wall is white within forty seconds', () => {
+test('whoever only holds the pedal washes all of Brekka and the barn in two and a half minutes, and what comes after the first wall goes quicker than it: the wall is white within forty seconds', () => {
   const { mission, ends, world } = visit(), seconds = Array.from({ length: mission.parts! + 1 }, () => 0)
   assert.equal(world.getObjectByName('Farms · brekka'), undefined, 'the valley\'s own house has stepped aside')
   assert.equal(mission.parts, 5)
@@ -40,9 +40,8 @@ test('whoever only holds the pedal washes all of Brekka and the barn in under fo
   console.log('white after', white.toFixed(1), 'seconds a part', seconds.map(s => s.toFixed(1)).join(' '), 'washed', ends[0]?.score)
   assert.equal(ends.length, 1)
   assert.ok(white > 20 && white < 40, 'the wall took ' + white)
-  // With the two films, fourteen seconds, it stays under four minutes.
-  assert.ok(t > 165 && t < 225, 'it took ' + t)
-  seconds.forEach((s, i) => assert.ok(s < 66, 'part ' + (i + 1) + ' took ' + s))
+  assert.ok(t > 120 && t < 155, 'it took ' + t)
+  seconds.forEach((s, i) => assert.ok(s < 38 && (!i || s < seconds[0]), 'part ' + (i + 1) + ' took ' + s))
   mission.dispose()
   assert.ok(world.getObjectByName('Farms · brekka'), 'and comes back')
   clearFarms()

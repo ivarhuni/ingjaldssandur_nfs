@@ -31,6 +31,10 @@ import { Shop, type Press } from './shop'
 import { Sky } from './sky'
 import { Treats } from './treats'
 import { keepShed, paints, readShed, slots, traitsOf } from './parts'
+import { closing } from '../../closing'
+
+/** The party in the hay begins here on its own clock: they are out of it at once, and nobody waits for them. */
+const out=2.35
 
 // Kassabílarallið. Build it at the bench, roll out past the others on the deck,
 // push off and let the mountain do the rest. Nothing on the way can go wrong.
@@ -170,7 +174,7 @@ export class Kassabill implements MissionField, Show {
   /** Whoever leaves goes on from here: the workshop, the tower, the barn or the wing. */
   get reached() {
     const {stage,cart,course}=this
-    return stage==='film'?0:stage==='shop'?1:stage==='board'||stage==='meet'?2:stage==='run'&&cart.s>course.flight.from-130?5:stage==='run'&&cart.s>course.barn.from-190?4:stage==='party'?6:3
+    return stage==='film'?0:stage==='shop'?1:stage==='board'||stage==='meet'?2:stage==='run'&&cart.s>course.flight.from-130?5:stage==='run'&&cart.s>course.barn.from-190?4:stage==='party'||stage==='over'?0:3
   }
   skipTo(part:number) {
     this.kit.cuts.leave();this.rolled=part>0
@@ -215,7 +219,7 @@ export class Kassabill implements MissionField, Show {
     else if(this.stage==='meet')this.meet(dt,go)
     else if(this.stage==='count')this.count(dt,go)
     else if(this.stage==='run')this.run(dt,input,press)
-    else this.party(dt)
+    else this.party(dt,real)
     this.scenery(dt)
     this.treats.update(this.t,this.cart.s,this.stage!=='film',this.eye,this.model.root.position)
     // While the kit holds the pedal down for nobody, the key stays with the hand.
@@ -517,6 +521,8 @@ export class Kassabill implements MissionField, Show {
     built.heap.visible=true;built.heap.scale.set(1,.2,1)
     this.straw.burst(x,p,z,2.6,4.6,w.x,w.z,Math.min(15,7+cart.v*.35),(a,b)=>{const n=this.course.near(a,b,30);return n?this.course.height(n.s,n.d):p})
     this.shed.runs++;this.shed.wins++;keepShed(this.shed)
+    // One descent, one rosette, one win: whoever leaves while the hay still flies has it.
+    this.kit.won()
   }
   /** One after the other they come and stop beyond the stack, turned to those who climb out of the hay. */
   private sendHome(r:Runner) {
@@ -542,8 +548,9 @@ export class Kassabill implements MissionField, Show {
     r.model.pose(this.t,0,0,0)
   }
   private readonly chairFrom=new T.Vector3()
-  private party(dt:number) {
-    const {cart,course,built,crew,model}=this, s=course.mark('finish'), age=(this.partyAge+=dt)
+  /** dt: what the straw and the car move by. real: what has gone by; the voices and the music go by that. */
+  private party(dt:number,real=dt) {
+    const {cart,course,built,crew,model}=this, s=course.mark('finish'), age=(this.partyAge+=real)
     this.noise.tick(dt)
     // The car ploughs on into the hay and stops with its nose out on the other side.
     cart.v*=Math.exp(-dt*3.4);cart.s=Math.min(s+2.2,cart.s+cart.v*dt);cart.d*=Math.exp(-dt*2);cart.psi*=Math.exp(-dt*3);cart.air=false;cart.y=course.height(cart.s,cart.d)+.32*smooth(age,.4,2);cart.lean*=Math.exp(-dt*4)
@@ -562,12 +569,12 @@ export class Kassabill implements MissionField, Show {
     // One child laughs, once.
     if(age>3&&!this.laughed){this.laughed=true;const r=this.runners[0];this.noise.child(r.model.kids[0].root.name,'laugh')}
     const chair=model.seatAfi.children[0]
-    if(age>3.2&&chair&&chair.parent!==this.ctx.root&&!this.chair) {
+    if(age>2.9&&chair&&chair.parent!==this.ctx.root&&!this.chair) {
       this.chair=chair as T.Group;this.ctx.root.attach(chair);this.chairFrom.copy(chair.position)
       crew.leave(this.ctx.root);crew.helmets(false)
     }
     if(this.chair) {
-      const u=smooth(age,3.2,4.2);course.spot(s+3.4,3.1,v1)
+      const u=smooth(age,2.9,3.95);course.spot(s+3.4,3.1,v1)
       this.chair.position.lerpVectors(this.chairFrom,v1,u);this.chair.position.y+=2.4*Math.sin(Math.PI*u)
       const w=course.way(s);this.chair.rotation.set(0,mix(this.chair.rotation.y,-Math.atan2(w.x,-w.z)+.5,.1),Math.sin(Math.PI*u)*.6)
     }
@@ -577,18 +584,18 @@ export class Kassabill implements MissionField, Show {
     v0.set(c.x-(w.x*Math.cos(a)+w.z*Math.sin(a))*r,c.y+mix(1.6,2.6,smooth(age,.6,3)),c.z-(w.z*Math.cos(a)-w.x*Math.sin(a))*r)
     v1.y+=1.1
     this.aim(v0,v1,mix(66,52,smooth(age,.6,3)),dt,4)
-    if(age>6)this.finish()
+    if(age>out+closing)this.finish()
   }
   private laughed=false
-  private partyAge=0
+  private partyAge=out
   private chair?:T.Group
   /** Which side the sun is on: there the lens of the feast stands. */
   private get sunSide():1|-1 {const sun=skyDirection(this.ctx.track,this.ctx.light), w=this.course.way(this.course.mark('finish'));return sun.x*-w.z+sun.z*w.x>=0?1:-1}
   private together(age:number) {
     const {crew,course,chair,sunSide:side}=this, s=course.mark('finish')
     if(!chair)return
-    // They stand where the feast lets them leap from.
-    for(const [who,g,ds,d,start] of [['aron',crew.aron,7.6,.2-1.05*side,3.3],['joi',crew.afi,7.6,.2+1.2*side,3.45]] as const) {
+    // They stand where the feast lets them leap from, both feet on the ground before it has them (out + closing).
+    for(const [who,g,ds,d,start] of [['aron',crew.aron,7.6,.2-1.05*side,2.95],['joi',crew.afi,7.6,.2+1.2*side,3.1]] as const) {
       const u=smooth(age,start,start+.9), p=course.spot(s+ds,d,v0), w=course.way(s), from=this.model.root.position
       g.position.set(mix(from.x,p.x,u),mix(from.y+.4,p.y,u)+1.1*Math.sin(Math.PI*u),mix(from.z,p.z,u))
       g.rotation.set(0,Math.atan2(w.x,w.z)+(who==='aron'?.35:-.25)*-side,0)

@@ -95,6 +95,8 @@ export function createItemBatch(models:readonly ItemModel[]) {
 
 /** Closer than this a mount shows its rivets. */
 const closeUp=13
+/** The picture in a car's paint has so many points to a side: no rivet shows there. */
+const paintSide=256
 const lensAt=new T.Vector3(), at=new T.Vector3()
 
 /**
@@ -122,6 +124,8 @@ export class MountBatch extends T.BatchedMesh {
     this.release=retain(coat)
     this.sortObjects=false
     this.frustumCulled=false
+    // It hangs right above the bonnet that mirrors it (paint-list.ts).
+    this.userData.wide=paintSide
     const ids=new Map<T.BufferGeometry,number>()
     for(const g of shapes){
       g.computeBoundingSphere()
@@ -136,7 +140,9 @@ export class MountBatch extends T.BatchedMesh {
     }))
   }
 
-  private pose(camera:T.Camera, light:boolean) {
+  /** live: nobody has walked the scene for this picture, and the cars have driven on since the last (drawOnly in frame-list.ts). */
+  private pose(camera:T.Camera, light:boolean, live=false) {
+    if(live)for(const {root} of this.models)if(visible(root))root.updateWorldMatrix(true,true)
     lensAt.setFromMatrixPosition(camera.matrixWorld)
     this.models.forEach((model,i)=>{
       const shows=visible(model.root)
@@ -157,7 +163,7 @@ export class MountBatch extends T.BatchedMesh {
     })
   }
   override onBeforeRender(renderer:T.WebGLRenderer, scene:T.Scene, camera:T.Camera, geometry:T.BufferGeometry, material:T.Material, group:T.Group) {
-    this.pose(camera,false)
+    this.pose(camera,(renderer.getRenderTarget()?.width ?? Infinity)<=paintSide,!scene.matrixWorldAutoUpdate)
     super.onBeforeRender(renderer,scene,camera,geometry,material,group)
   }
   override onBeforeShadow(renderer:T.WebGLRenderer, _object:T.Object3D, _camera:T.Camera, shadowCamera:T.Camera, geometry:T.BufferGeometry, depthMaterial:T.Material) {

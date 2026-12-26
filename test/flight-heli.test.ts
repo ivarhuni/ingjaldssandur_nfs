@@ -31,6 +31,7 @@ import { StoryControls } from '../src/story-controls'
 import { road624 } from '../src/road-624'
 import { terrainFor } from '../src/terrain-height'
 import type { Drive } from '../src/types'
+import { closing } from '../src/closing'
 
 // Þyrlubjörgun, spec sections 4 to 8. Plane and hay-wing keep their own
 // cases in flight-play.test.ts.
@@ -117,17 +118,17 @@ test('touchdown is one tap and a counted descent onto the pad, and the finisher 
   assert.ok(p.height<.2,'on the ground at '+p.height)
   assert.ok(Math.abs(time-started-3.6)<.1,'descent took '+(time-started))
   assert.ok(Math.hypot(p.x-goals.at(-1)!.x,p.z-goals.at(-1)!.z)<.01,'on the H')
-  // A stray tap in the first 8 s does nothing; the finisher ends itself at 12 s.
-  for(let i=0;i<7*60;i++)p.update(1/60,{...gas,item:i%30===0})
+  // A stray tap does nothing; the finisher ends itself.
+  for(let i=0;i<(closing-.1)*60;i++)p.update(1/60,{...gas,item:i%30===0})
   p.advance()
   assert.equal(p.phase,'outro')
-  for(let i=0;i<5.5*60 && p.phase==='outro';i++)p.update(1/60,gas)
+  for(let i=0;i<.3*60 && p.phase==='outro';i++)p.update(1/60,gas)
   assert.equal(p.phase,'done')
   const tapped=resumeAt(goals.length-1)
   for(let i=0;i<60*60 && tapped.phase==='drive';i++)tapped.update(1/60,{...gas,item:tapped.canAct})
-  for(let i=0;i<8.2*60;i++)tapped.update(1/60,gas)
+  for(let i=0;i<(closing+.1)*60;i++)tapped.update(1/60,gas)
   tapped.advance()
-  assert.equal(tapped.phase,'done','a tap after 8 s moves on')
+  assert.equal(tapped.phase,'done','a tap after it changes nothing')
 })
 
 // The bot: pedal held from the first frame, every prompt tapped the frame it
@@ -694,7 +695,7 @@ test('the lines of the welcome follow each other with no key, and the flight beg
   }
 })
 
-test('the finisher ignores a tap, ends itself after 8 s and hands ctx.end the summary',t=>{
+test('the finisher ignores a tap, ends itself and hands ctx.end the summary',t=>{
   const goals=flightRoute('heli',ground)
   const store=memory()
   store.setItem(flightKey('heli'),JSON.stringify({active:{target:goals.length-1,score:0,queued:false},route:flightRouteVersion.heli}))
@@ -706,7 +707,7 @@ test('the finisher ignores a tap, ends itself after 8 s and hands ctx.end the su
   for(let i=0;i<60*30 && play.phase!=='outro';i++)flight.update(1/30,{...gas,item:flightCue(play)==='press'})
   assert.equal(play.phase,'outro')
   const root=body.querySelector('.flight-hud')!
-  for(let i=0;i<5*30;i++)flight.update(1/30,gas)
+  for(let i=0;i<30;i++)flight.update(1/30,gas)
   assert.equal(root.dataset.phase,'outro')
   flight.advance()
   assert.equal(play.phase,'outro','a tap does nothing')
@@ -714,7 +715,7 @@ test('the finisher ignores a tap, ends itself after 8 s and hands ctx.end the su
   for(let i=0;i<8*30 && !ended.length;i++)flight.update(1/30,gas)
   assert.deepEqual(ended,[flightSummary('heli')])
   assert.notEqual(ended[0],flightTitle('heli'))
-  assert.ok(play.outroTime>=7.9&&play.outroTime<8.2,'ended by itself at '+play.outroTime)
+  assert.ok(play.outroTime>=closing-.1&&play.outroTime<closing+.1,'ended by itself at '+play.outroTime)
 })
 
 test('the rings on the ground follow the slope at the pad and at both drops',()=>{

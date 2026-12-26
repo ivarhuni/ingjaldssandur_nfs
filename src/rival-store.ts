@@ -8,8 +8,8 @@ import type { Car, VehicleModel } from './types'
 // root, the sticker map. A kept car is one whole car with its own wipers,
 // lamps, paint and suspension. It takes one seat at a time, never two.
 
-/** The baked distant copy and the static parts two cars of one model share. */
-export type Shape = {distant:T.BufferGeometry, parts:{geometry:T.BufferGeometry, map?:T.Texture}[]}
+/** The baked distant copy, the same with round wheels for a car the lens stands beside, and the static parts two cars of one model share. */
+export type Shape = {distant:T.BufferGeometry, near?:T.BufferGeometry, parts:{geometry:T.BufferGeometry, map?:T.Texture}[]}
 export interface StockRival {
   id: Car['id']
   car: VehicleModel
@@ -69,6 +69,8 @@ export class RivalStore {
     return bytes
   }
   get size() { return this.free.length }
+  /** Those that wait for the next race. */
+  get waiting() { return this.free.map(({rival})=>rival.car.root) }
   private get tier() { return tierOf(activeGraphics()) }
 
   // A race returns its cars before the next preset takes effect. Retire

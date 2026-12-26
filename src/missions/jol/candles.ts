@@ -4,7 +4,7 @@ import { yardName } from '../../brekka-yard'
 import { parcel } from '../../christmas-world-sites'
 import { plotName } from '../../farm-footing'
 import { FarmKit, type Frame } from '../../farm-kit'
-import { farmSurfaces } from '../../farm-surface'
+import { farmSurfaces, nightFill } from '../../farm-surface'
 import { farmsModelled } from '../../farm-stand'
 import { activeGraphics } from '../../graphics'
 import { lampField } from '../../lamp-field'
@@ -60,10 +60,11 @@ interface Farm { cue: number, points: { i: number, after: number }[], since: num
 const away = new Set(['Vorblóm · Icelandic flag', 'Pasture · field banks'])
 /** The yard lamp on the walls round it, and how much of the sky and the snow they see when the house is lit. */
 const onWalls = 2.2, bounce = () => activeGraphics().shader === 'high' ? 1.5 : .7
+const white = new T.Vector3(1, 1, 1)
 /** Every room and lamp of the valley, dark until he has looked up at the sky. */
 class Rooms {
   private readonly nights: { night: { value: number }, was: number }[] = []
-  private readonly walls: { lamp: T.Vector4, was: T.Vector4, fill?: { value: number }, had: number }[] = []
+  private readonly walls: { lamp: T.Vector4, was: T.Vector4, fill?: { value: T.Vector3 }, had: T.Vector3 }[] = []
   private readonly paints: { material: T.MeshBasicMaterial, was: T.Color }[] = []
   private readonly pools: { colour: T.BufferAttribute, was: Float32Array }[] = []
   private readonly yards: { glow: { value: number }, was: number }[] = []
@@ -112,13 +113,13 @@ class Rooms {
       for (const material of Array.isArray(node.material) ? node.material : [node.material]) {
         if (seen.has(material)) continue
         seen.add(material)
-        const farm = material?.userData?.farm as { farmNight: { value: number }, farmLamp?: { value: T.Vector4 }, farmFill?: { value: number } } | undefined
+        const farm = material?.userData?.farm as { farmNight: { value: number }, farmLamp?: { value: T.Vector4 }, farmFill?: { value: T.Vector3 } } | undefined
         if (farm?.farmNight && !seen.has(farm.farmNight)) {
           seen.add(farm.farmNight)
           this.nights.push({ night: farm.farmNight, was: farm.farmNight.value })
           const lamp = farm.farmLamp?.value
           // One lamp burns on a wall tonight, the one in this yard. It reaches thirty metres: no other farm.
-          if (lamp) { this.walls.push({ lamp, was: lamp.clone(), fill: farm.farmFill, had: farm.farmFill?.value ?? 1 }); lamp.set(keep.x, keep.y, keep.z, onWalls) }
+          if (lamp) { this.walls.push({ lamp, was: lamp.clone(), fill: farm.farmFill, had: new T.Vector3().copy(farm.farmFill?.value ?? white) }); lamp.set(keep.x, keep.y, keep.z, onWalls) }
         }
         if (['Farms · pane', 'Farms · archLight', 'Farms · halo'].includes(node.name) && material instanceof T.MeshBasicMaterial) this.paints.push({ material, was: material.color.clone() })
       }
@@ -140,12 +141,12 @@ class Rooms {
     for (const { night, was } of this.nights) night.value = was * k
     // The snow of the yard and the lit rooms throw their light back on the house.
     const much = bounce()
-    for (const { fill, had } of this.walls) if (fill) fill.value = had + (much - had) * k
+    for (const { fill, had } of this.walls) if (fill) fill.value.copy(had).multiplyScalar(1 + (much / nightFill - 1) * k)
     for (const { material, was } of this.paints) material.color.copy(was).multiplyScalar(.03 + .97 * k)
   }
   dispose() {
     this.set(1)
-    for (const { lamp, was, fill, had } of this.walls) { lamp.copy(was); if (fill) fill.value = had }
+    for (const { lamp, was, fill, had } of this.walls) { lamp.copy(was); fill?.value.copy(had) }
     for (const { colour, was } of this.pools) { (colour.array as Float32Array).set(was); colour.needsUpdate = true }
     for (const { glow, was } of this.yards) glow.value = was
     for (const { make, was } of this.marks) { (make.array as Uint8Array).set(was); make.needsUpdate = true }

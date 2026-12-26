@@ -9,6 +9,7 @@ import { pathToFileURL } from 'node:url'
 import { _electron, chromium } from 'playwright-core'
 import { createServer } from 'vite'
 import { testBrowser } from './test-browser.mjs'
+import { menuRows, pressRow, rowOf } from './menu-rows.mjs'
 
 function tone(name, seconds, hz) {
   const rate = 8000, samples = rate * seconds
@@ -48,14 +49,17 @@ function observeAudio() {
 async function check(page) {
   const screen = name => page.waitForSelector('body[data-screen="' + name + '"]')
   const click = async name => {
-    await page.locator('[data-act="' + name + '"]').first().click()
+    await pressRow(page, name)
     // A mode with a second local seat asks for the player count first.
     if (['cup', 'race', 'map', 'story'].includes(name) && await page.evaluate(() => document.body.dataset.screen === 'players'))
       await page.locator('[data-act="players-1"]').click()
   }
-  const rows = page.locator('[data-music-track]')
+  const rows = page.locator('#shore .sl-page:not([inert]) [data-row^="music-place-"]')
   const song = title => rows.filter({ has: page.getByText(title, { exact: true }) })
-  const placed = (title, place) => song(title).locator('[data-place="' + place + '"]').waitFor()
+  const places = { menu: /^(Menu|Valmynd)$/, race: /^(Race|Keppni)$/, both: /^(Both|Bæði)$/, off: /^(Off|Slökkt)$/ }
+  const placed = (title, place) => song(title).locator('.sl-value b').filter({ hasText: places[place] }).waitFor()
+  /** The line under the first rows: what plays now. */
+  const now = () => page.locator('#shore .sl-page:not([inert]) [data-group="add"] .sl-note b').textContent()
   const open = async () => {
     // A click during the title car's drive-in only lands it (the packaged app
     // may have painted home before the seed above).
@@ -94,7 +98,7 @@ async function check(page) {
   await open()
   assert.equal(await rows.count(), 0)
   await playing('Fresh profile', 0)
-  assert.match(await page.locator('[data-music-now]').innerText(), /Riders on the Storm/)
+  assert.match(await now(), /Riders on the Storm/)
   await click('music-built-in')
   await page.waitForFunction(() => window.songMeters.every(({clip}) => clip.paused && !clip.hasAttribute('src')))
   await click('music-built-in')
@@ -110,10 +114,10 @@ async function check(page) {
   await placed('Crashing Foreign Cars','race')
   await placed('Árósar','both')
   assert.equal(await rows.count(), 3)
-  assert.match(await page.locator('[data-music-status]').innerText(), /3\s*\/\s*5/)
-  assert.equal(await page.locator('[data-music-storage]').textContent(), '')
+  assert.match(await page.locator('#shore .sl-news').innerText(), /3\s*\/\s*5/)
+  assert.doesNotMatch(await page.locator('#shore .sl-page:not([inert]) .sl-notes').textContent(), /Storage unavailable|Ekki tókst að vista/)
   await playing('Initial menu', 32)
-  await song('Árósar').locator('.music-place').focus()
+  await song('Árósar').focus()
   await page.keyboard.press('ArrowRight')
   await placed('Árósar','off')
 
@@ -126,7 +130,7 @@ async function check(page) {
   await placed('Árósar','off')
   assert.equal(await rows.count(), 3)
   await playing('Restored menu', 32)
-  assert.equal(await page.locator('[data-music-now]').textContent(), 'I Do')
+  assert.match(await now(), /I Do$/)
   await click('back')
   await click('back')
   await screen('home')
@@ -144,12 +148,13 @@ async function check(page) {
   // Promote the extra track to menu-only and skip to it. Removing the
   // playing song must switch back to the remaining eligible song.
   await open()
-  await song('Árósar').locator('[data-delta="1"]').click()
+  await menuRows(page).turn(await song('Árósar').getAttribute('data-row'))
   await placed('Árósar','menu')
   await click('music-next')
   await playing('Next song', 40)
-  assert.equal(await page.locator('[data-music-now]').textContent(), 'Árósar')
-  await song('Árósar').locator('.music-remove').click()
+  assert.match(await now(), /Árósar$/)
+  // The name of a song is the way to take it out; its arrows say where it is played.
+  await song('Árósar').click()
   await click('music-confirm')
   await song('Árósar').waitFor({ state:'detached' })
   await playing('After removal', 32)

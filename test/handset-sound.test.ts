@@ -161,7 +161,7 @@ test('a transport-only context can still play a radio line without processing', 
   assert(!voice.transmitting)
 })
 
-test('Bettý calls on the final leg, speaks in person by the star, then hands over to the radio', async () => {
+test('Bettý calls on the final leg, and nobody is on the radio while the star is lit', async () => {
   const {voice,sources,dry}=setup()
   voice.activity('christmas','drive',3,true)
   await flush()
@@ -171,12 +171,7 @@ test('Bettý calls on the final leg, speaks in person by the star, then hands ov
   assert(sources[0].stopped && !voice.transmitting)
   voice.activity('christmas','finale',0,false)
   await flush()
-  assert.equal(sources[1].buffer,dry)
-  voice.activity('christmas','finale',1,true)
-  assert(sources[1].stopped)
-  await flush()
-  assert(voice.transmitting)
-  assert.equal(sources[2].buffer?.duration,dry.duration)
+  assert.equal(sources.length,1,'the last word is the kit’s')
 })
 
 test('an unavailable drive recording produces one burst, never a late burst after skipping', async () => {

@@ -259,6 +259,15 @@ export class Soundtrack {
     return kit
   }
 
+  /** The breath before something great lands: for so many seconds the valley, its engines and its song say nothing. */
+  breath(seconds: number) {
+    const s=this.studio
+    if(!s || !(seconds>0))return
+    const t=s.ctx.currentTime
+    s.mix.gap(t,seconds)
+    s.mix.hush(t,seconds)
+  }
+
   storyLine(play?: StoryPlay, onEnd?: () => void) {
     this.voice?.line(play, onEnd, play && storyCall(play))
   }
@@ -375,6 +384,8 @@ export class Soundtrack {
     s.valley.play(out,t,({car:'honkCar',tractor:'honkTractor',rover:'honkRover',bike:'honkBike',aircraft:'honkPlane'} as const)[voice])
   }
 
+  /** Under a roof (FieldContext.roof). */
+  roof(over: number) { if (this.world) this.world.roofed = over }
   /** The lens is under water, or out of it again (src/sea-play.ts). */
   submerge(on: boolean) { this.studio?.submerge(on) }
 

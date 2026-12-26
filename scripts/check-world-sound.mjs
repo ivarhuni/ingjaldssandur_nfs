@@ -9,6 +9,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { chromium } from 'playwright-core'
 import { createServer } from 'vite'
 import { testBrowser } from './test-browser.mjs'
+import { rowOf } from './menu-rows.mjs'
 
 const out = '.studio/world-sound'
 await mkdir(out, {recursive: true})
@@ -32,7 +33,7 @@ try {
   await page.goto(url)
   const screen = id => page.waitForSelector('body[data-screen="' + id + '"]')
   const at = () => page.evaluate(() => document.body.dataset.screen)
-  const click = id => page.locator('[data-act="' + id + '"]').first().click()
+  const click = id => page.locator(rowOf(id)).first().click()
   await screen('home')
   // The same modules the game runs, so nothing is added to the shipping code.
   const watch = () => page.evaluate(async () => {
@@ -121,7 +122,7 @@ try {
       const now = await at()
       if (now === 'field' || now === 'race') await page.keyboard.press('Escape')
       else {
-        const way = page.locator('#ui [data-act="field-exit"], #ui [data-act="story-menu"], #ui [data-act="abandon"], #ui [data-act="home"], #ui [data-act="back"]').first()
+        const way = page.locator(['field-exit', 'story-menu', 'abandon', 'home', 'back'].map(rowOf).join()).first()
         if (await way.count()) await way.click()
         else await page.keyboard.press('Escape')
       }

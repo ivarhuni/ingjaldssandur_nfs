@@ -5,6 +5,7 @@ export const card: MissionCard = {
   id: 'fjallaskutl',
   group: 'farm',
   order: 20,
+  parts: 4,
   title: () => tr('Over the mountain', 'Yfir fjallið'),
   line: () => tr('We take the birthday cake over the mountain.', 'Við förum með afmæliskökuna yfir fjallið.'),
   site: 'Sæból',

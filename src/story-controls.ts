@@ -1,5 +1,6 @@
 import { tr } from './i18n'
-import { actionLabel, keyName, type Action, type Inputs } from './input'
+import { actionLabel, keyName, type Action, type Inputs, type MenuHand } from './input'
+import type { Places } from './shore/seating'
 import type { Drive, DriveControl } from './types'
 
 export type StoryHero = 'aron'|'joi'
@@ -44,7 +45,8 @@ export abstract class LocalSeats {
   protected readonly left:Keys={...wasd}
   protected readonly right:Keys={...arrows}
 
-  protected constructor(protected readonly input:Inputs, readonly coop:boolean) {
+  /** places: the seat table of the menu. Once it knows two people nobody is seated anew here. */
+  protected constructor(protected readonly input:Inputs, readonly coop:boolean, protected readonly places?:Places) {
     this.keys=input.watchKeys(code=>coop && this.seats[0]==='wasd' && !!(this.left[code] || this.right[code]))
   }
 
@@ -64,6 +66,18 @@ export abstract class LocalSeats {
   // play before the player explicitly resumes with a keyboard or a new pad.
   resume() {
     if(!this.coop)return
+    const [one,two]=this.places?.stations(2) ?? []
+    if(one && two) this.seats=[one,two]
+    else {
+      this.pick()
+      this.places?.hold(this.seats)
+    }
+    this.prime()
+  }
+  /** The seats are the menu's, and nobody is moved. */
+  protected get seated() { return !!this.places?.stations(2) }
+
+  private pick() {
     const pads=this.input.devices.filter(d=>d.standard).sort((a,b)=>a.index-b.index)
     const [first,second]=this.seats.map(s=>this.pad(s))
     const chosen=this.input.confirmedPad
@@ -77,7 +91,16 @@ export abstract class LocalSeats {
       const p1=first ?? (lead!==second?lead:undefined) ?? pads.find(d=>d!==second)!
       this.seats=[p1,second ?? pads.find(d=>d!==p1)!]
     }
-    this.prime()
+  }
+
+  /** Whose hand this is, when the menu asks (Inputs.hands). One of two pads that is no seat's is nobody's. */
+  seatOf(hand:MenuHand):0|1|undefined {
+    if(!this.coop)return
+    for(const i of [0,1] as const) {
+      const station=this.seats[i]
+      if(station==='keyboard' ? !hand.pad : typeof station==='string' ? station===hand.id
+        : hand.pad?.key===station.key && hand.pad.slot===station.slot)return i
+    }
   }
 
   protected device(station:Station) {
@@ -165,8 +188,8 @@ export class StoryControls extends LocalSeats {
   private pedalArmed=false
   private readonly pageKeys=[0,1].map(()=>({down:true,pedal:false,item:false}))
 
-  constructor(input:Inputs, readonly hero:StoryHero, coop:boolean) {
-    super(input,coop)
+  constructor(input:Inputs, readonly hero:StoryHero, coop:boolean, places?:Places) {
+    super(input,coop,places)
     this.left.KeyB='itemBack'
     this.right.KeyN='itemBack'
     // Each shared-keyboard seat gets two height keys beside its own hand.
@@ -201,6 +224,8 @@ export class StoryControls extends LocalSeats {
   }
   /** The helper's stick or arrows this frame, for a job that is theirs alone. */
   get second():Drive|undefined { return this.coop?this.previous[1-this.driving]:undefined }
+  /** The seat with the left half of one keyboard, when the two of them share it. */
+  get wasd():'driver'|'helper'|undefined { return !this.coop||this.seats[0]!=='wasd'?undefined:this.driving===0?'driver':'helper' }
   get driver() { return this.driving===0 ? this.hero : other(this.hero) }
   get helper() { return other(this.driver) }
   // The seats whose page pedal was held in from before the page; seat 0

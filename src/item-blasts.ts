@@ -1,8 +1,9 @@
 import * as T from 'three'
-import { AtlasCell, atlasSize, bakeItemAtlas, bakeRamp, itemAtlasSteps, fireCells, rampRows, rampWidth, smokeCells, unit } from './item-atlas'
+import { AtlasCell, atlasSize, bakeRamp, itemAtlasSteps, fireCells, rampRows, rampWidth, smokeCells, unit } from './item-atlas'
 import { heatColors, ItemPalette } from './item-core'
 import { blastBudget, type BlastBudget } from './particle-detail'
-import { advance, drain, type Steps } from './steps'
+import { begun as inSlices, finished } from './ahead'
+import { advance, type Steps } from './steps'
 import { prizeFragments } from './prize-fragments'
 import { activeGraphics } from './graphics'
 import { aloft } from './aloft'
@@ -40,19 +41,22 @@ let baking:Steps<Uint8Array>|undefined
 const baked = (seed:number) => {
   let data = bakes.get(seed)
   if(!data) {
-    data = seed===gameSeed && baking ? drain(baking) : bakeItemAtlas(seed)
-    bakes.set(seed, data)
+    const begun = seed===gameSeed ? baking : undefined
+    baking = undefined
+    bakes.set(seed, data = finished(begun, ()=>itemAtlasSteps(seed), 'picture of the blasts'))
   }
   return data
 }
 /** Bake ahead in idle time, a few rows at a time. True once the atlas waits. */
 export function prepareItemAtlas(budgetMs:number) {
   if(bakes.has(gameSeed)) return true
-  const step = advance(baking ??= itemAtlasSteps(gameSeed), budgetMs)
-  if(!step.done) return false
-  bakes.set(gameSeed, step.value)
+  const steps = baking ??= inSlices('blasts', itemAtlasSteps(gameSeed))
+  // One that throws is no longer there to be finished.
   baking = undefined
-  return true
+  const step = advance(steps, budgetMs)
+  if(step.done) bakes.set(gameSeed, step.value)
+  else baking = steps
+  return !!step.done
 }
 // An S pop is six sprites and no debris.
 export const popSprites = 6

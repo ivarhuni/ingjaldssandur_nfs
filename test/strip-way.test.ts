@@ -37,6 +37,8 @@ const ways:Readonly<Record<string,Way>>={
   fishing:[own,'0 / 3'],
   roadworks:[own,'0 / 5','1 / 5','2 / 5','3 / 5','4 / 5'],
 }
+/** Nothing stands on the glass: the clean floor and the green field say how far they are (lanes/moka/contract.md). */
+const bare=new Set(['moka'])
 const stages:Readonly<Record<string,StageOptions>>={jol:{winter:true,light:'aurora'},jolakafbatur:{winter:true,light:'aurora'},grafa:{ctx:{ground:groundUnder(road624)}}}
 type Begin=(ctx:FieldContext,resume:boolean,confirm:()=>string)=>FieldMode
 async function maker(name:string):Promise<{title:string,make:Begin}> {
@@ -46,7 +48,7 @@ async function maker(name:string):Promise<{title:string,make:Begin}> {
   return {title:card.title(),make:(await import('../src/missions/'+name+'/'+(await entry(name))) as {begin:Begin}).begin}
 }
 test('every mission of the second page is in the list',()=>{
-  for(const folder of readdirSync(new URL('../src/missions/',import.meta.url),{withFileTypes:true}))if(folder.isDirectory())assert.ok(ways[folder.name],folder.name)
+  for(const folder of readdirSync(new URL('../src/missions/',import.meta.url),{withFileTypes:true}))if(folder.isDirectory())assert.ok(ways[folder.name]||bare.has(folder.name),folder.name)
 })
 for(const [name,[title,...parts]] of Object.entries(ways))test('the strip on the glass says how far they are: '+name,{timeout:240_000},async t=>{
   setLanguage('is');data.clear()

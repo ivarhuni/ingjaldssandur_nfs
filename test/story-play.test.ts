@@ -9,7 +9,7 @@ import { storyBody } from '../src/story-profiles'
 import { storyVoiceId } from '../src/story-voice'
 import { storyVoiceClips } from '../src/story-voices'
 import { terrainFor } from '../src/terrain-height'
-import type { Frame } from '../src/farm-kit'
+import { FarmKit } from '../src/farm-kit'
 import { fieldFences } from '../src/ground/field-fences'
 import type { Drive } from '../src/types'
 
@@ -36,6 +36,19 @@ function start(id:StoryId,storage=memory(),resume=true) {
   }
   return {story,run,tick,sounds:()=>sounds,notes:()=>notes}
 }
+test('begun anew is begun anew, also for whoever leaves in the introduction, and the other chapters stay',()=>{
+  for(const {id} of storyBook) {
+    const other=id==='mow'?'wrap':'mow', at=(id:StoryId)=>({id,step:1,target:0})
+    const s=memory(JSON.stringify({completed:[id,'rally'],active:at(id),checkpoints:{[other]:at(other),[id]:at(id)}}))
+    assert.equal(start(id,s).story.step,1,id)
+    start(id,s,false)
+    const left=readStoryJournal(s)
+    assert.deepEqual(left.checkpoints,{[other]:at(other)},id)
+    assert.deepEqual(left.active,at(other))
+    assert.deepEqual(left.completed,[...new Set([id,'rally'])])
+    assert.equal(start(id,s).story.phase,'intro')
+  }
+})
 function begin(story:StoryPlay) {
   for(const line of story.chapter.intro) {
     assert.equal(story.line,line)
@@ -130,22 +143,20 @@ test('snow on the road to the bridge takes nothing from a child who only holds t
 })
 
 test('with the pedal alone nobody drives through the fences of the fields',()=>{
-  // The valley stands 620 posts and stops there. A few places are taken, so look a little further.
-  const posts:{x:number,z:number}[]=[]
-  for(const _ of fieldFences(land,(x,z)=>({origin:{x,z}}) as Frame,p=>{posts.push(p.origin);return false}))
-    if(posts.length>800)break
-  assert.ok(posts.length>620)
+  const posts:{x:number,z:number}[]=[], kit=new FarmKit(land.height,'day')
+  for(const _ of fieldFences(land,(x,z,yaw)=>kit.world.ground(x,z,yaw),p=>{posts.push(p.origin);return true}));
+  assert.ok(posts.length>1000)
+  const met=new Set<string>()
   for(const {id} of storyBook) {
     const {story,run,tick}=start(id)
     begin(story)
-    let near=Infinity
     for(let i=0;story.phase==='drive'&&i<60*200;i++) {
       tick(drive)
-      for(const p of posts)near=Math.min(near,Math.hypot(p.x-run.x,p.z-run.z))
+      for(const p of posts)if(Math.hypot(p.x-run.x,p.z-run.z)<4)met.add(id+' passes the post at '+p.x.toFixed(0)+' '+p.z.toFixed(0))
     }
-    // The posts stand 4.2 m apart: whoever goes between two of them comes nearer than this.
-    assert.ok(near>4,id+' passes a fence at '+near.toFixed(1)+' m')
   }
+  // The posts stand 4.2 m apart: whoever goes between two of them comes nearer than this.
+  assert.deepEqual([...met],[])
 })
 
 test('the hayfield sounds once a row and once at the barn, never at each mark',()=>{

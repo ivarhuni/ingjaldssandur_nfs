@@ -5,6 +5,7 @@ export const card: MissionCard = {
   id: 'jol',
   group: 'winter',
   order: 0,
+  parts: 3,
   title: () => tr('Home for Christmas', 'Heim fyrir jól'),
   line: () => tr('We drive the Christmas tree home.', 'Við keyrum heim með jólatréð.'),
   site: 'Brekka',

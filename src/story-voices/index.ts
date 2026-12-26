@@ -16,6 +16,7 @@ import kastalinn from './kastalinn.json'
 import lopapeysan from './lopapeysan.json'
 import lummur from './lummur.json'
 import manifest from './manifest.json'
+import moka from './moka.json'
 import motokross from './motokross.json'
 import party from './party.json'
 import plough from './plough.json'
@@ -52,7 +53,7 @@ export function mergeVoiceManifests(parts: Record<string, VoiceManifest>): Voice
 }
 
 export const voiceParts: Record<string, VoiceManifest> = {dilkar, endings, fishing, fjallaskutl, gongur, heli, jol, jolakafbatur, kappalisti, kassabill,
-  'kassabill-parts':kassabillParts, kastalinn, lopapeysan, lummur, manifest, motokross, party, plough, radio,
-  rescue, roadworks, 'saga-a1':sagaA1, 'saga-a2':sagaA2, 'saga-a3':sagaA3, 'saga-a4':sagaA4, 'saga-a5':sagaA5,
-  'saga-a6':sagaA6, 'saga-a7':sagaA7, story, tasks, thvottur, vindkarlinn}
+  'kassabill-parts':kassabillParts, kastalinn, lopapeysan, lummur, manifest, moka, motokross, party, plough,
+  radio, rescue, roadworks, 'saga-a1':sagaA1, 'saga-a2':sagaA2, 'saga-a3':sagaA3, 'saga-a4':sagaA4,
+  'saga-a5':sagaA5, 'saga-a6':sagaA6, 'saga-a7':sagaA7, story, tasks, thvottur, vindkarlinn}
 export const storyVoiceClips = mergeVoiceManifests(voiceParts)

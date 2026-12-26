@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { checkRenderer } from './check-renderer.mjs'
 import { homeShown } from './home-first.mjs'
+import { menuRows } from './menu-rows.mjs'
 
 const preset = {
   // The sign for the assist stands on the dial from the second level up. A beginner's race leaves it out (see the end).
@@ -19,7 +20,7 @@ const preset = {
 await checkRenderer('assist-ui', async ({ page, screen, profile, action, click, shot, key }) => {
   const version = process.argv.includes('--portable') ? 'portable' : 'web'
   const photo = name => shot(version + '-' + name)
-  const focus = () => page.evaluate(() => document.activeElement.dataset.act)
+  const menu = menuRows(page), focus = menu.focused
   const record = () => page.locator('.record strong').innerText()
   // The trophies live on the Cup card: its Aðstoð tag, its pips and its accessible name.
   const trophy = async () => {
@@ -115,8 +116,9 @@ await checkRenderer('assist-ui', async ({ page, screen, profile, action, click, 
   await button(7, 0)
   await click('settings')
   await screen('settings')
-  assert.equal(await action('assist').count(), 0)
-  assert.match(await page.locator('.locked').filter({ hasText: 'Corner assist' }).textContent(), /On · In race/)
+  assert.equal(await action('assist').getAttribute('aria-disabled'), 'true')
+  assert.equal(await menu.says('assist'), 'Corner assist · On · In race')
+  await click('assist')
   assert.equal((await profile()).assist, true)
   await photo('locked')
   await key('Escape')
@@ -212,6 +214,6 @@ await checkRenderer('assist-ui', async ({ page, screen, profile, action, click, 
   await screen('pause')
   await click('settings')
   await screen('settings')
-  assert.match(await page.locator('.locked').filter({ hasText: 'Corner assist' }).textContent(), /On · In race/)
+  assert.equal(await menu.says('assist'), 'Corner assist · On · In race')
   console.log('Separate Road 624 records, keyboard toggle and normal mode after reload passed')
 }, {uncapped:true})

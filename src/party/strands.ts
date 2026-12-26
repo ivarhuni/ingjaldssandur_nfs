@@ -4,7 +4,7 @@ import { dice } from '../missions/kassabill/kit'
 // Loose stuff, straw by straw: what lies on a heap, sticks out of it, flies when
 // somebody falls into it, and hangs on a head afterwards.
 
-export type HeapKind='hay'|'wool'|'foam'|'snow'|'sawdust'|'lummur'|'sea'|'mud'|'windman'
+export type HeapKind='hay'|'wool'|'foam'|'snow'|'sawdust'|'lummur'|'sea'|'mud'|'windman'|'dung'
 /** Colours of one strand from its root to its tip, and how it is made. */
 export interface Stuff {readonly root:number,readonly tip:number,readonly long:readonly [number,number],readonly wide:number,/** Turns that a strand curls. */ readonly curl:number,/** 0 it lies flat, 1 it stands. */ readonly stands:number,/** How far it goes from side to side on its way, in its own widths. */ readonly crimp?:number}
 export const stuffs:Readonly<Record<'hay'|'wool'|'locks'|'sawdust'|'weed'|'nylon',Stuff>>={

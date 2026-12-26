@@ -1,4 +1,5 @@
 import type { FieldContext } from './field'
+import { farewell } from './closing'
 import { tr } from './i18n'
 import { GlassPlate, GlassStrip, GoKey, MateKey } from './glass'
 import { hostCall } from './handset'
@@ -12,6 +13,7 @@ const paths={
   jack:'M5 28h22M9 28l3-11h8l3 11M14 17V9m4 8V9M10 9h12V5H10ZM2 13h12m4 0h12',
   horn:'M3 13v6h5l12 7V6L8 13Zm21-1a5 5 0 0 1 0 8m3-13a11 11 0 0 1 0 18',
   bell:'M6 22h20l-3-5v-6a7 7 0 0 0-14 0v6ZM13 26q3 5 6 0M2 8 1 14m29-6 1 6',
+  hook:'M16 3v11m0 0a6 6 0 1 1-6 6M8 9l8-6 8 6',
   rope:'M25 24a12 12 0 1 1 3-8l1 13m-6-13a7 7 0 1 0-7 7c6 0 5-8 0-6',
 }
 function icon(id:keyof typeof paths){
@@ -43,10 +45,10 @@ const tracks={
 /** The clip of the first words: what is said in the story, or on a visit from the map. */
 const opening=(kind:TrailDrive['kind'],inStory=false)=>'host-'+kind+(kind==='sled'&&inStory?'-2':'-1')
 /** And of the last ones: in the story Kolla's own bell is still lost when the quad comes home. */
-const farewell=(kind:TrailDrive['kind'],inStory=false)=>'host-'+kind+'-outro'+(kind==='quad'&&inStory?'-2':'-1')
+const last=(kind:TrailDrive['kind'],inStory=false)=>'host-'+kind+'-outro'+(kind==='quad'&&inStory?'-2':'-1')
 export const hornPicture=()=>icon('horn')
 
-/** The strip, whoever calls, the one key, and the bell of the second seat. */
+/** The strip, whoever calls, the one key, and what the second seat has: the bell, or the hook that fetches what lies ahead. */
 export function trailPanel(ctx:FieldContext,play:TrailDrive){
   const root=document.createElement('div')
   const {kind}=play, {length}=play.route.stops
@@ -54,24 +56,27 @@ export function trailPanel(ctx:FieldContext,play:TrailDrive){
   root.className='trail-ride'
   const strip=new GlassStrip(root,{picture:icon(kind==='quad'?'bell':kind),title:tracks[kind](),steps:length-1,
     marks:kind==='six'?(['jack','rope','six','home'] as const).map(icon):undefined})
-  const plate=new GlassPlate(root),go=new GoKey(root,ctx),mate=kind==='quad'?new MateKey(root,ctx,icon('bell')):undefined
+  const plate=new GlassPlate(root),go=new GoKey(root,ctx),mate=kind==='sled'?undefined:new MateKey(root,ctx,icon(kind==='quad'?'bell':'hook'))
   ctx.hud.append(root)
+  let parted=false
   return {
     update(dt=0,rung=false){
       const {phase,run,target}=play
       if(phase==='done')return
-      // The end of the bell ride has words only when somebody says them.
-      const end=phase==='outro', clip=(end?farewell:opening)(kind,ctx.onTrail)
+      const end=phase==='outro', clip=(end?last:opening)(kind,ctx.onTrail)
       if(root.dataset.phase!==phase)root.dataset.phase=phase
       // The welcome is heard to its end when he drives off, so its words stay too.
       plate.frame(dt)
-      if(phase!=='drive'&&!(end&&kind==='quad'&&!storyVoiceClips[clip]))plate.tell(who,words(play,ctx.onTrail),{clip,radio:hostCall(kind,phase,0)})
+      if(phase==='intro')plate.tell(who,words(play,ctx.onTrail),{clip,radio:hostCall(kind,phase,0)})
+      // The end of the bell ride has words only when somebody says them.
+      else if(end&&!parted&&!(kind==='quad'&&!storyVoiceClips[clip]))farewell(ctx.kit,{id:clip,line:{speaker:who,text:words(play,ctx.onTrail)}})
+      parted=end
       // The end is a film: who speaks, and nothing else on the glass.
       strip.show(phase!=='outro')
       strip.steps(phase==='outro'?length:target)
       // His key stands there until he drives himself. At a stop the machine stands by itself.
       go.frame(dt,(phase==='intro'||phase==='drive')&&!play.stopped,phase==='drive'&&play.touched,Math.abs(run.speed)>1)
-      mate?.frame(dt,phase==='drive',rung)
+      mate?.frame(dt,phase==='drive'&&(kind==='quad'||play.calling),rung)
     },
     dispose(){root.remove()},
   }

@@ -108,7 +108,8 @@ export class TrickSigns {
       const spots = [place.call,place.spec.start,place.sweet,place.out].map(d=>track.at(d).position.clone())
       this.stands.push({place,root,signs,beats,flash:arch,count,spots})
     }
-    this.root.traverse(node=>{ if(node instanceof T.Mesh) node.frustumCulled = node.name!=='The very car' })
+    // The toys too, 38,000 triangles each: a lens that looks elsewhere draws none of them.
+    this.root.traverse(node=>{ if(node instanceof T.Mesh) node.frustumCulled = true })
   }
 
   /** The road's own frame at a station, on the piece, as a matrix: x right, y up, z backwards. */

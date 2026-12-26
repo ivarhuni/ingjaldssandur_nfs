@@ -1,3 +1,4 @@
+import { aheadNow } from './ahead'
 import { airstrip } from './airstrip'
 import { atlasRelief, circuitRelief, mapKilometres as km } from './atlas'
 import { bridge } from './descent'
@@ -41,15 +42,13 @@ let skipPrep = false
 export function prepareMaps(budgetMs = 1): boolean {
   if (skipPrep) return true
   const start = performance.now()
-  try {
-    return relief.prepare(budgetMs) && circuitRelief.prepare(budgetMs - (performance.now() - start))
-  } catch (error) {
-    // A failed speculative allocation must not interrupt the menu frame.
+  let done = true
+  if (!aheadNow('maps', () => { done = relief.prepare(budgetMs) && circuitRelief.prepare(budgetMs - (performance.now() - start)) })) {
+    // Whoever opens a map has it drawn then.
     cancelMapPrep()
     skipPrep = true
-    console.warn('Deferring map rendering until opened', error)
-    return true
   }
+  return done
 }
 
 function stroke(c: Context, path: Path2D, color: string, width: number) {

@@ -14,6 +14,7 @@ import { makeTrailVehicle } from './trail-vehicles'
 import { TrailDrive, trailTitle, type TrailKind } from './trailride-drive'
 import { trailBells } from './trailride-bells'
 import { brekkaPen } from './trailride-pen'
+import { trailMet } from './trailride-met'
 import { makeTrailWorld } from './trailride-world'
 import { trailPanel } from './trailride-hud'
 import type { WayGoal } from './way'
@@ -68,6 +69,7 @@ export class Trailride implements FieldMode {
   private readonly guide
   private goal?:WayGoal
   private readonly world
+  private readonly met
   private readonly bells
   private readonly pen
   private readonly eye=new Vector3()
@@ -84,8 +86,8 @@ export class Trailride implements FieldMode {
   // Surtur's place in the garage, with the engine of this machine.
   private readonly ride
 
-  /** The story has words of its own: the sled goes to fetch the radio (host-sled-2), and Kolla's bell is still lost when the quad comes home (host-quad-outro-2). */
-  get hostIndex(){return this.ctx.onTrail&&(this.kind==='sled'&&this.play.phase==='intro'||this.kind==='quad'&&this.play.phase==='outro')?1:0}
+  /** The story has words of its own: the sled goes to fetch the radio (host-sled-2). */
+  get hostIndex(){return this.ctx.onTrail&&this.kind==='sled'&&this.play.phase==='intro'?1:0}
 
   constructor(private readonly ctx:FieldContext,resume:boolean,confirm:()=>string,readonly kind:TrailKind) {
     const land=terrainFor(ctx.track)
@@ -105,6 +107,7 @@ export class Trailride implements FieldMode {
     this.spray=fieldSpray(ctx,land)
     this.lights=dippedBeams(ctx,model)
     this.world=makeTrailWorld(ctx,this.play,model.root)
+    this.met=kind==='six'?trailMet(ctx,this.play):undefined
     this.bells=kind==='quad'?trailBells(ctx,this.play,model.root):undefined
     this.pen=kind==='quad'?brekkaPen(ctx,this.play):undefined
     if(this.pen&&ctx.kit){ctx.kit.wipes('fade');ctx.kit.dissolve=true;ctx.kit.floor=this.pen.floor}
@@ -171,8 +174,9 @@ export class Trailride implements FieldMode {
       this.eye.set(ex,ctx.ground(ex,ez)+1.8,ez)
       this.aim.set(x,h+1.9,z)
     }
+    this.met?.update(dt,this.eye)
     let fov=55+(motion?Math.min(9,Math.abs(speed)*.26):0)
-    if(this.pen&&play.phase==='outro')fov=this.pen.lens(this.eye,this.aim,fov)
+    if(this.pen&&play.phase==='outro')fov=this.pen.lens(this.eye,this.aim)
     ctx.draw(this.eye,this.aim,fov,dt,model,speed)
   }
   private finish(){
@@ -216,10 +220,11 @@ export class Trailride implements FieldMode {
   update(dt:number,input:Drive) {
     if(this.ended)return
     const {play,run,ctx,kind}=this
-    const last=play.score
+    const last=play.score,called=play.called
     // The first word of the opening waits until the film has set them down.
     play.update(play.phase==='intro'&&!this.awake?0:dt,input)
     this.rung=!!input.item
+    if(play.called&&!called)ctx.chime?.(523.25)
     this.sound(dt,play.score!==last,this.rung)
     // The northern lights greet the sled as it comes home: the one great gust.
     if(kind==='sled'&&play.score!==last&&play.phase==='outro'&&ctx.motion!==false)aurora.surge(.8)
@@ -229,5 +234,5 @@ export class Trailride implements FieldMode {
     ctx.motor?.(dt,Math.abs(run.speed),run.braking?0:input.throttle,
       input.handbrake&&Math.abs(run.speed)>6,run.impact,run.boosting,this.ride,this.tune,run)
   }
-  dispose() {this.ended=true;this.hud.dispose();this.guide.dispose()}
+  dispose() {this.ended=true;this.met?.dispose();this.hud.dispose();this.guide.dispose()}
 }

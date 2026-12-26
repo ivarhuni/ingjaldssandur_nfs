@@ -32,26 +32,60 @@ const ball = new T.Sphere(), part = new T.Sphere()
 type Drawable = T.Object3D & { geometry: T.BufferGeometry, boundingSphere?: T.Sphere | null }
 const draws = (o: T.Object3D) => o instanceof T.Mesh || o instanceof T.Line || o instanceof T.Points || o instanceof T.Sprite
 
+// How an object stood when its matrix was last built from its place, turn and
+// size, and under whom. The last number says whether that is still its matrix:
+// whoever else rebuilds one, a pose for a picture or a measurement, clears it.
+type Posed = T.Object3D & { posed?: Float64Array, under?: T.Object3D | null }
+const built = T.Object3D.prototype.updateMatrix
+T.Object3D.prototype.updateMatrix = function (this: Posed) {
+  if (this.posed) this.posed[10] = 0
+  built.call(this)
+}
+/** Rebuilds its matrix if it stands differently from the last time, and says so. */
+function turned(node: Posed) {
+  const { position: p, quaternion: q, scale: s } = node, at = node.posed ??= new Float64Array(11)
+  if (at[10] && at[0] === p.x && at[1] === p.y && at[2] === p.z && at[3] === q.x && at[4] === q.y && at[5] === q.z && at[6] === q.w &&
+      at[7] === s.x && at[8] === s.y && at[9] === s.z && node.under === node.parent) return false
+  node.updateMatrix()
+  at[0] = p.x; at[1] = p.y; at[2] = p.z; at[3] = q.x; at[4] = q.y; at[5] = q.z; at[6] = q.w
+  at[7] = s.x; at[8] = s.y; at[9] = s.z; at[10] = 1
+  node.under = node.parent
+  return true
+}
+const world = new T.Matrix4()
+
 /** The world matrices of everything that shows. A hidden branch is marked
- *  instead of rebuilt, so it catches up as a whole when it is shown. */
-export function updateShown(node: T.Object3D, force = false) {
+ *  instead of rebuilt, so it catches up as a whole when it is shown. What
+ *  stands as it stood is not rebuilt either. live: something above it moves by
+ *  itself, so Three would rebuild it every time. Code that writes into a matrix
+ *  down there need not say so. */
+export function updateShown(node: T.Object3D, force = false, live = force) {
   // Cameras and skinned meshes add work of their own.
-  if (node.updateMatrixWorld !== ownUpdate) return node.updateMatrixWorld(force)
-  if (node.matrixAutoUpdate) node.updateMatrix()
-  if (node.matrixWorldNeedsUpdate || force) {
-    if (node.matrixWorldAutoUpdate) {
-      if (node.parent) node.matrixWorld.multiplyMatrices(node.parent.matrixWorld, node.matrix)
-      else node.matrixWorld.copy(node.matrix)
+  if (node.updateMatrixWorld !== ownUpdate) return node.updateMatrixWorld(force || live)
+  if (node.matrixAutoUpdate) {
+    live = true
+    if (turned(node)) force = true
+  }
+  if (node.matrixWorldNeedsUpdate) force = live = true
+  if (force || live && !(node.matrixAutoUpdate && node.matrixWorldAutoUpdate)) {
+    if (!node.matrixWorldAutoUpdate) force = true
+    else {
+      const own = force ? node.matrixWorld : world
+      if (node.parent) own.multiplyMatrices(node.parent.matrixWorld, node.matrix)
+      else own.copy(node.matrix)
+      if (!force && !world.equals(node.matrixWorld)) {
+        node.matrixWorld.copy(world)
+        force = true
+      }
     }
     node.matrixWorldNeedsUpdate = false
-    force = true
   }
   // Three picks a level of detail after the matrices are done.
   const all = (node as Partial<T.LOD>).isLOD === true
   const { children } = node
   for (let i = 0; i < children.length; i++) {
     const child = children[i]
-    if (child.visible || all) updateShown(child, force)
+    if (child.visible || all) updateShown(child, force, live)
     else child.matrixWorldNeedsUpdate = true
   }
 }
@@ -374,6 +408,22 @@ export function moved(node: T.Object3D) {
   let top = node
   while (top.parent) top = top.parent
   lists.get(top)?.mark(node)
+}
+
+/** Draws inside show these and nothing else, lights included. Their own world
+ *  matrices have to be up to date: nobody walks the scene for them. */
+export function drawOnly<R>(scene: T.Scene, units: T.Object3D[], draw: () => R) {
+  const list = lists.get(scene)
+  list?.release()
+  const { children, matrixWorldAutoUpdate } = scene
+  scene.children = units
+  scene.matrixWorldAutoUpdate = false
+  try {
+    return list ? list.plainly(draw) : draw()
+  } finally {
+    scene.children = children
+    scene.matrixWorldAutoUpdate = matrixWorldAutoUpdate
+  }
 }
 
 /** Draws inside run through Three's own walk of the whole scene. */

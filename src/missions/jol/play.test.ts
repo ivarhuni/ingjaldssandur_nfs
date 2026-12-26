@@ -12,7 +12,7 @@ registerHooks({
   load: (url, context, next) => url.endsWith('.css') ? { format: 'module', source: '', shortCircuit: true } : next(url, context),
 })
 const { MissionKit } = await import('../../mission-kit')
-const { begin } = await import('./play'), { words } = await import('./words'), { cues } = await import('./route'), { dancing } = await import('./sky')
+const { begin } = await import('./play'), { words } = await import('./words'), { cues } = await import('./route'), { ending } = await import('./ending'), { dancing } = await import('./sky')
 const { assetsUnder, dispose } = await import('../../scene-assets')
 const { aurora } = await import('../../aurora'), { cars, makeTune } = await import('../../cars'), { road624 } = await import('../../road-624'), { terrainFor } = await import('../../terrain-height')
 
@@ -84,6 +84,12 @@ test('the pedal can be taken back from the car that drives by itself, and whoeve
   play(v, () => v.mission.phase === 'outro', 120, () => pedals())
   assert.equal(own.reached, 0, 'next time it begins on the heath')
   assert.equal(won, 1)
+  // Whoever stays until the page has not won it twice.
+  play(v, () => false, 75, () => pedals())
+  v.mission.advance!()
+  play(v, () => v.mission.phase === 'done', 1, () => pedals())
+  assert.equal(v.ends.length, 1)
+  assert.equal(won, 1)
   v.mission.dispose()
 })
 
@@ -94,7 +100,7 @@ test('whoever presses nothing comes home too, only slower', () => {
   v.mission.dispose()
 })
 
-test('a press in the last picture brings the greeting at once, and the page after a moment', () => {
+test('a press in the last picture brings the greeting soon, and the page after a moment', () => {
   const v = visit(), { mission } = v
   mission.skipTo!(3)
   play(v, () => mission.phase === 'outro', 120, () => pedals())
@@ -103,11 +109,63 @@ test('a press in the last picture brings the greeting at once, and the page afte
   play(v, () => false, 2, () => pedals())
   mission.advance!()
   assert.equal(mission.phase, 'outro')
-  play(v, () => false, 3, () => pedals())
+  play(v, () => false, 5, () => pedals())
   mission.advance!()
   play(v, () => mission.phase === 'done', 1, () => pedals())
   assert.equal(mission.phase, 'done')
   // Again from the beginning: nothing of the end is left standing.
+  mission.dispose()
+})
+
+test('she stands in the door and has greeted them within four seconds, and the pedal he drove with brings the page', () => {
+  const v = visit(), { mission } = v
+  mission.skipTo!(3)
+  play(v, () => mission.phase === 'outro', 120, () => pedals())
+  const home = v.seen.t, from = v.lines.length
+  // He holds on to the pedal: nothing is skipped by a hand that has not let go.
+  play(v, () => false, 12, () => pedals())
+  const said = v.lines.slice(from).map(l => ({ id: l.id, at: l.at - home }))
+  assert.deepEqual(said.map(l => l.id), ['jol-4a', 'jol-4b'])
+  assert(said[0].at < 2.5 && said[1].at - said[0].at > 1.8 && said[1].at < 5, JSON.stringify(said))
+  assert.equal(mission.phase, 'outro')
+  // Let go and pressed once more: the page.
+  play(v, () => false, .3, () => pedals(0))
+  assert(play(v, () => mission.phase === 'done', 1, () => pedals()) < .2)
+  mission.dispose()
+})
+
+test('each pedal by itself: whoever presses brings the page, also while the other one still holds his from the drive', () => {
+  for (const holds of [0, 1] as const) {
+    const v = visit(), { mission } = v, down = [true, true]
+    Object.assign(v.ctx, { pedals: () => down })
+    const both = () => pedals(down.some(Boolean) ? 1 : 0)
+    mission.skipTo!(3)
+    play(v, () => mission.phase === 'outro', 120, both)
+    // Both hold through the arrival: nothing is skipped by a hand that has not let go.
+    play(v, () => false, 12, both)
+    assert.equal(mission.phase, 'outro')
+    down[1 - holds] = false
+    play(v, () => false, .3, both)
+    assert.equal(mission.phase, 'outro', 'letting go is no press')
+    down[1 - holds] = true
+    assert(play(v, () => mission.phase === 'done', 1, both) < .2, 'seat ' + (1 - holds) + ' is not heard while the other one holds')
+    mission.dispose()
+  }
+})
+
+test('presses as soon as they stand still: the door, her wave and both her lines come in their own time, and only then does it hurry', () => {
+  const v = visit(), { mission } = v
+  mission.skipTo!(3)
+  play(v, () => mission.phase === 'outro', 120, () => pedals())
+  const home = v.seen.t, end = (v.mission as unknown as { end: { t: number } }).end
+  play(v, () => false, .7, () => pedals(0))
+  let n = 0, fast = 0
+  const t = play(v, () => mission.phase === 'done', 20, () => pedals(n++ % 21 < 6 ? 1 : 0), () => { if (end.t < ending.second) fast = Math.max(fast, end.t - (v.seen.t - home)) })
+  assert(fast < .1, 'Adda is run past, ' + fast.toFixed(1) + ' s too early')
+  const said = v.lines.filter(l => l.at > home).map(l => ({ id: l.id, at: l.at - home }))
+  assert.deepEqual(said.map(l => l.id), ['jol-4a', 'jol-4b'])
+  assert(said[0].at > ending.first - .1 && said[1].at > ending.second - .1, JSON.stringify(said))
+  assert(t < 7.6, 'pressing on gets him there: ' + t.toFixed(1))
   mission.dispose()
 })
 

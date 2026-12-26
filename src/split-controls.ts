@@ -1,5 +1,6 @@
 import { tr } from './i18n'
 import { keyName, type Action, type Inputs } from './input'
+import type { Places } from './shore/seating'
 import { idle, LocalSeats } from './story-controls'
 import type { Drive } from './types'
 
@@ -14,8 +15,8 @@ export class SplitControls extends LocalSeats {
   private readonly waitHandbrake=[false,false]
   // When each seat's rear aim went down.
 
-  constructor(input:Inputs) {
-    super(input,true)
+  constructor(input:Inputs, places?:Places) {
+    super(input,true,places)
     this.left.KeyB='itemBack'
     this.right.KeyN='itemBack'
     this.left.KeyF='itemNext'
@@ -33,7 +34,7 @@ export class SplitControls extends LocalSeats {
   }
 
   override resume(held:readonly boolean[]=[]) {
-    const keyboard=this.seats.indexOf('keyboard')
+    const keyboard=this.seated ? -1 : this.seats.indexOf('keyboard')
     // Resolve the old assignments against this poll, before reassigning seats.
     const holding=this.seats.map((s,i)=>this.previous[i].handbrake
       ? typeof s==='string' ? s : this.pad(s)
@@ -43,6 +44,7 @@ export class SplitControls extends LocalSeats {
     // must not exchange cars with the surviving keyboard driver.
     if(keyboard!==-1 && this.seats[1-keyboard]==='keyboard') {
       this.seats.reverse()
+      this.places?.hold(this.seats)
       this.prime()
     }
     this.keys.drivers=this.seats.flatMap(s=>typeof s==='string'?[]:[s.key])
